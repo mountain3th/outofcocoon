@@ -481,7 +481,7 @@ export class ReadHubService {
       name: 'llm',
       level: llmConfigured(this.deps.env) ? 'ok' : 'warn',
       detail: llmConfigured(this.deps.env)
-        ? `${this.deps.env.llm.model} @ ${this.deps.env.llm.baseUrl}`
+        ? `${this.deps.env.llm.model} @ ${this.deps.env.llm.baseUrl} (key present; live call not executed)`
         : 'LLM_API_KEY not set; digest will fall back to a plain list',
     });
 

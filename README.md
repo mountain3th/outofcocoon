@@ -1,11 +1,11 @@
 # ReadHub
 
-私人信息域：用自托管 [RSSHub](https://github.com/DIYgod/RSSHub) 订阅知乎作者更新，每天 19:00 生成一段 LLM 中文综述 + 原文列表，通过 163 邮箱推送到你的收件箱。预留 HTTP API，后续可接 Home Assistant。
+私人信息域：用自托管 [RSSHub](https://github.com/DIYgod/RSSHub) 订阅知乎作者更新，每天 19:00 生成一段 LLM 中文综述 + 原文列表，通过网易邮箱（163 / 126）推送到你的收件箱。预留 HTTP API，后续可接 Home Assistant。
 
 ```
 RSSHub（知乎路由） → 每小时采集 → SQLite 去重
                                    ↓
-                        每天 19:00：LLM 综述 → HTML 邮件 → 163 SMTP
+                        每天 19:00：LLM 综述 → HTML 邮件 → SMTP
                                    ↓
                         HTTP API :8787 → Home Assistant（可选）
 ```
@@ -17,7 +17,7 @@ RSSHub（知乎路由） → 每小时采集 → SQLite 去重
 - 按 canonical URL 去重：同一篇回答/文章从多个来源出现只保留一条。
 - 首次运行基线：只推送最近 24h，旧内容标记 `baseline`，不会一次灌满邮箱。
 - LLM 每日综述（OpenAI 兼容 API）；无 Key 或调用失败时自动降级为「原文列表 + 说明」，不丢邮件。
-- 163 SMTP 发信，HTML + 纯文本双版本，移动端可读。
+- 网易邮箱（163 / 126）SMTP 发信，HTML + 纯文本双版本，移动端可读。
 - 失败恢复：SMTP 失败不标记已发送，21:00 自动重试；服务重启后 12h 内补发错过的 19:00。
 - HTTP API + `/healthz`，Docker healthcheck，Home Assistant 可直接读取。
 - 本地预览：`digest --dry-run` 输出 HTML 到 `data/outbox/`，不发信。
@@ -27,26 +27,28 @@ RSSHub（知乎路由） → 每小时采集 → SQLite 去重
 ### 1. 准备
 
 - Docker 24+ 与 Docker Compose v2。
-- 一个 163 邮箱，并在网页版 **设置 → POP3/SMTP/IMAP** 中开启 SMTP，取得**授权码**（不是登录密码）。
+- 一个网易邮箱（163 或 126），并在网页版 **设置 → POP3/SMTP/IMAP** 中开启 SMTP，取得**授权码**（不是登录密码）。
 - 可选但推荐：知乎登录 Cookie（见下文）。实测当前版本不配 Cookie 也能取到该作者的动态与正文，但 RSSHub 官方标注未登录时部分路由可能无法获取全文、也更容易触发反爬。
 
 ### 2. 填写 `.env`
 
 ```bash
-cp .env.example .env   # 仓库里已经有一份带随机 API_TOKEN 的 .env 时，直接编辑即可
+test -f .env || cp .env.example .env
 chmod 600 .env
 ```
+
+如果授权码/API Key 里含 `#`，用双引号包住值，例如 `SMTP_PASS="abc#def"`。
 
 必填项：
 
 ```dotenv
-# 163 发件
+# 网易邮箱发件：163 用 smtp.163.com，126 用 smtp.126.com
 SMTP_HOST=smtp.163.com
 SMTP_PORT=465
 SMTP_SECURE=true
-SMTP_USER=yourname@163.com
+SMTP_USER=yourname@163.com   # 必须是完整邮箱地址
 SMTP_PASS=你的SMTP授权码
-MAIL_FROM=yourname@163.com
+MAIL_FROM=yourname@163.com   # 必须与 SMTP_USER 一致
 MAIL_TO=            # 不填则发给 MAIL_FROM
 
 # LLM（OpenAI 兼容）
@@ -88,7 +90,7 @@ docker compose exec digest node dist/cli.js check
 [ok]   rsshub        healthz 200
 [warn] zhihu-cookie  ...
 [ok]   feed          派大星皮皮: 9 items
-[ok]   smtp          verified smtp.163.com:465
+[ok]   smtp          verified smtp.163.com:465   # 126 则显示 smtp.126.com
 [warn] llm           ...
 [ok]   database      pending=3, lastDigest=never
 ```
@@ -116,7 +118,11 @@ docker compose exec digest node dist/cli.js digest
 - 每天 19:00 推送：`digestCron: "0 19 * * *"`
 - 21:00 失败重试：`digestRetryCron: "0 21 * * *"`
 
-时区为 `Asia/Shanghai`。修改 YAML 后执行 `docker compose restart digest` 生效。
+时区为 `Asia/Shanghai`。修改 `config/feeds.yaml` 后执行 `docker compose restart digest` 生效；修改 `.env` 后需要重新创建容器才能读到新环境变量：
+
+```bash
+docker compose up -d --force-recreate digest
+```
 
 ## 配置作者
 
@@ -230,9 +236,10 @@ Home Assistant 接入示例见 [docs/home-assistant.md](docs/home-assistant.md)�
 | feed 返回 403 / Cloudflare 页面 | 配置或更新 `ZHIHU_COOKIES`，`docker compose up -d --force-recreate rsshub`；仍失败可尝试完整 Cookie 串，或改用 `/answers` + `/posts` + `/pins` 组合 |
 | `NotFoundError: route does not exist` | RSSHub 版本与路由不匹配；更新镜像 `docker compose pull rsshub` 后重建 |
 | Cookie 检查 `{"code":-1}` | 未配置/已过期；重新导出 `d_c0`、`__zse_ck` |
-| 163 报 `535 Authentication failed` | `SMTP_PASS` 必须是授权码；确认已开启 SMTP；`MAIL_FROM` 必须等于 `SMTP_USER` |
+| 163/126 报 `535 Authentication failed` 或 `550 User is locked` | `SMTP_PASS` 必须是授权码；`SMTP_HOST` 与邮箱域名匹配（163→smtp.163.com，126→smtp.126.com）；`SMTP_USER` 必须是完整邮箱；`MAIL_FROM` 必须等于 `SMTP_USER`；必要时在网页版解锁账号 |
 | 收不到邮件 | 看 `docker compose logs digest`；检查垃圾箱；先跑 `test-email`；确认 `sendWhenEmpty` 与待发数 |
 | LLM 401 | Key 无效或 `LLM_BASE_URL` 不对；opencode 的兼容前缀是 `/inference/openai/v1`；无 Key 时会自动降级，不影响收信 |
+| LLM 402 / `Insufficient balance` | 账户余额不足；充值后无需改代码，下一次 digest 会自动带综述。也可把 `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` 换成其他有额度的 OpenAI 兼容服务 |
 | 19:00 没发 | 看 healthz 的 `lastDigestAt`/`pending`；机器休眠或容器重启会在 12h 内补发；`digestRetryCron` 会在 21:00 重试 |
 | 重复收到同一条 | 检查 canonical URL 是否被不同链接形式绕过；`data/readhub.db` 的 `items.canonical_url` 是唯一键 |
 

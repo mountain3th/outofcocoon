@@ -100,6 +100,33 @@ test('summarizeItems reports 401 without retrying', async () => {
   assert.equal(calls, 1);
 });
 
+test('summarizeItems reports 402 without retrying', async () => {
+  let calls = 0;
+  const fetchImpl = (async () => {
+    calls += 1;
+    return new Response('{"error":{"type":"invalid_request_error","message":"Insufficient balance"}}', {
+      status: 402,
+    });
+  }) as typeof fetch;
+  const result = await summarizeItems(
+    [
+      {
+        id: '1',
+        author: 'a',
+        type: 'answer',
+        title: 't',
+        publishedAt: '2026-11-20T03:00:00.000Z',
+        text: 'body',
+      },
+    ],
+    settings,
+    { fetchImpl, log },
+  );
+  assert.equal(result.summary, null);
+  assert.match(result.error ?? '', /402/);
+  assert.equal(calls, 1);
+});
+
 test('summarizeItems reports missing API key without network', async () => {
   const fetchImpl = (async () => {
     throw new Error('should not be called');
