@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import { test } from 'node:test';
+import { parseAppConfig, parseEnv } from '../src/config.js';
+import { openDatabase } from '../src/db.js';
+import { createLogger } from '../src/logger.js';
+import { createHttpServer } from '../src/server.js';
+import { ReadHubService } from '../src/service.js';
+import { Store } from '../src/store.js';
+
+const log = createLogger('error');
+
+async function setup(withToken = true) {
+  const env = parseEnv({
+    API_TOKEN: withToken ? 'test-token' : '',
+    SMTP_USER: 'a@163.com',
+    SMTP_PASS: 'secret',
+    MAIL_FROM: 'a@163.com',
+  });
+  const store = new Store(openDatabase(':memory:'));
+  const config = parseAppConfig({ authors: [{ name: '派大星皮皮', zhihuId: 'xiao-peng-61-47' }] });
+  const service = new ReadHubService({
+    env,
+    config,
+    store,
+    mailer: {
+      async send() {
+        return 'message-1';
+      },
+      async verify() {},
+    },
+    now: () => new Date('2026-11-20T04:00:00.000Z'),
+    log,
+  });
+  const server = createHttpServer(service, env, log);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as AddressInfo).port;
+  return {
+    base: `http://127.0.0.1:${port}`,
+    store,
+    service,
+    close: () => {
+      server.close();
+      store.close();
+    },
+  };
+}
+
+test('healthz is public and reports status', async () => {
+  const ctx = await setup();
+  try {
+    const response = await fetch(`${ctx.base}/healthz`);
+    assert.equal(response.status, 200);
+    const body = (await response.json()) as { status: string; pending: number };
+    assert.equal(body.status, 'ok');
+    assert.equal(body.pending, 0);
+  } finally {
+    ctx.close();
+  }
+});
+
+test('api requires bearer token', async () => {
+  const ctx = await setup();
+  try {
+    const response = await fetch(`${ctx.base}/api/v1/digests/latest`);
+    assert.equal(response.status, 401);
+  } finally {
+    ctx.close();
+  }
+});
+
+test('latest digest returns 404 before the first send', async () => {
+  const ctx = await setup();
+  try {
+    const response = await fetch(`${ctx.base}/api/v1/digests/latest`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    assert.equal(response.status, 404);
+  } finally {
+    ctx.close();
+  }
+});
+
+test('api returns pending items', async () => {
+  const ctx = await setup();
+  try {
+    ctx.store.upsertItem(
+      {
+        id: '1',
+        canonicalUrl: 'https://www.zhihu.com/p/1',
+        url: 'https://www.zhihu.com/p/1',
+        type: 'article',
+        title: '标题',
+        author: '作者',
+        excerpt: '摘要',
+        contentText: '正文',
+        publishedAt: '2026-11-20T03:00:00.000Z',
+        sourceKey: 'k',
+        sourceName: '作者',
+      },
+      '2026-11-20T04:00:00.000Z',
+    );
+    const response = await fetch(`${ctx.base}/api/v1/items?limit=10`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    assert.equal(response.status, 200);
+    const body = (await response.json()) as { items: Array<{ title: string }> };
+    assert.equal(body.items.length, 1);
+    assert.equal(body.items[0]?.title, '标题');
+  } finally {
+    ctx.close();
+  }
+});
+
+test('api returns 503 when API_TOKEN is not configured', async () => {
+  const ctx = await setup(false);
+  try {
+    const response = await fetch(`${ctx.base}/api/v1/items`, {
+      headers: { Authorization: 'Bearer anything' },
+    });
+    assert.equal(response.status, 503);
+  } finally {
+    ctx.close();
+  }
+});

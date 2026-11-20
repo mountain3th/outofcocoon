@@ -1,0 +1,28 @@
+timezone: Asia/Shanghai
+
+# 采集与推送解耦：每小时采集，19:00 推送，避免单次 feed 返回条数有限导致漏内容。
+ingestCron: "0 * * * *"
+digestCron: "0 19 * * *"
+# 仅当上一次 digest 失败且仍有待发条目时，21:00 再补一次。
+digestRetryCron: "0 21 * * *"
+
+# 首次运行只推送最近 N 小时的内容，更早的标记为 baseline，避免历史洪水。
+initialLookbackHours: 24
+# 没有新内容时是否也发一封“今天没有更新”的邮件。
+sendWhenEmpty: false
+maxItemsPerDigest: 30
+llmMaxItems: 30
+
+authors:
+  - name: 派大星皮皮
+    zhihuId: xiao-peng-61-47
+    # activities 覆盖回答/文章/想法/提问等，单次返回条数有限（通常 5–9 条）。
+    sources: [activities]
+    # 过滤“关注了问题”“收藏了”等非创作动态；想全收就改成 [answer, article, pin, question, other]。
+    includeTypes: [answer, article, pin]
+    enabled: true
+
+# 以后可接任意 RSS，例如其他博客/Newsletter。
+extraFeeds: []
+#  - name: 某博客
+#    url: https://example.com/feed.xml

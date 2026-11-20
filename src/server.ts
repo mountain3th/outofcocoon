@@ -1,0 +1,140 @@
+import { timingSafeEqual } from 'node:crypto';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { Env } from './config.js';
+import { logger as defaultLogger, type Logger } from './logger.js';
+import type { ReadHubService } from './service.js';
+
+function sendJson(res: ServerResponse, status: number, payload: unknown): void {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Length': Buffer.byteLength(body),
+  });
+  res.end(body);
+}
+
+function bearerMatches(req: IncomingMessage, token: string): boolean {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return false;
+  const provided = Buffer.from(header.slice('Bearer '.length));
+  const expected = Buffer.from(token);
+  return provided.length === expected.length && timingSafeEqual(provided, expected);
+}
+
+export function createHttpServer(service: ReadHubService, env: Env, log: Logger = defaultLogger): Server {
+  return createServer(async (req, res) => {
+    const started = Date.now();
+    const method = req.method ?? 'GET';
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', 'http://localhost');
+    } catch {
+      sendJson(res, 400, { error: 'bad request' });
+      return;
+    }
+
+    res.on('finish', () => {
+      log.debug('http request', { method, path: url.pathname, status: res.statusCode, ms: Date.now() - started });
+    });
+
+    try {
+      if (url.pathname === '/healthz' && method === 'GET') {
+        const status = service.status();
+        sendJson(res, 200, {
+          status: 'ok',
+          now: new Date().toISOString(),
+          uptime_s: Math.round(process.uptime()),
+          ...status,
+        });
+        return;
+      }
+
+      if (!url.pathname.startsWith('/api/')) {
+        sendJson(res, 404, { error: 'not found' });
+        return;
+      }
+
+      if (!env.apiToken) {
+        sendJson(res, 503, { error: 'API_TOKEN is not configured' });
+        return;
+      }
+      if (!bearerMatches(req, env.apiToken)) {
+        sendJson(res, 401, { error: 'unauthorized' });
+        return;
+      }
+
+      if (url.pathname === '/api/v1/digests/latest' && method === 'GET') {
+        const digest = service.latestDigestForApi();
+        if (!digest) {
+          sendJson(res, 404, { error: 'no digest sent yet' });
+          return;
+        }
+        sendJson(res, 200, digest);
+        return;
+      }
+
+      if (url.pathname === '/api/v1/digests/run' && method === 'POST') {
+        const status = service.status();
+        if (status.digestRunning) {
+          sendJson(res, 409, { error: 'digest already running' });
+          return;
+        }
+        if (!status.mailConfigured) {
+          sendJson(res, 503, { error: 'SMTP is not configured' });
+          return;
+        }
+        void service.runDigest({ trigger: 'api' }).catch((error: unknown) => {
+          log.error('api-triggered digest failed', { error });
+        });
+        sendJson(res, 202, { status: 'started' });
+        return;
+      }
+
+      if (url.pathname === '/api/v1/items' && method === 'GET') {
+        const since = url.searchParams.get('since');
+        if (since && Number.isNaN(new Date(since).getTime())) {
+          sendJson(res, 400, { error: 'since must be an ISO date' });
+          return;
+        }
+        const rawLimit = Number(url.searchParams.get('limit') ?? '50');
+        const limit = Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, Math.floor(rawLimit))) : 50;
+        const items = service.listItems(since, limit).map((item) => ({
+          id: item.id,
+          title: item.title,
+          url: item.url,
+          type: item.type,
+          author: item.author,
+          source: item.sourceName,
+          published_at: item.publishedAt,
+          first_seen_at: item.firstSeenAt,
+          sent_at: item.sentAt,
+        }));
+        sendJson(res, 200, { items });
+        return;
+      }
+
+      if (url.pathname.startsWith('/api/v1/digests') || url.pathname.startsWith('/api/v1/items')) {
+        sendJson(res, 405, { error: 'method not allowed' });
+        return;
+      }
+
+      sendJson(res, 404, { error: 'not found' });
+    } catch (error) {
+      log.error('http handler failed', { path: url.pathname, error });
+      if (!res.headersSent) sendJson(res, 500, { error: 'internal error' });
+    }
+  });
+}
+
+export function startHttpServer(service: ReadHubService, env: Env, log: Logger = defaultLogger): Promise<Server> {
+  const server = createHttpServer(service, env, log);
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(env.port, env.host, () => {
+      log.info('http server listening', { host: env.host, port: env.port });
+      resolve(server);
+    });
+  });
+}
