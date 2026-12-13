@@ -7,7 +7,7 @@ RSSHub（知乎路由） → 每小时采集 → SQLite 去重
                                    ↓
                         每天 19:00：LLM 综述 → HTML 邮件 → SMTP
                                    ↓
-                        HTTP API :8787 → Home Assistant（可选）
+                        HTTP API :8787 → Home Assistant / Flutter 客户端
 ```
 
 ## 已实现
@@ -21,6 +21,7 @@ RSSHub（知乎路由） → 每小时采集 → SQLite 去重
 - 失败恢复：SMTP 失败不标记已发送，21:00 自动重试；服务重启后 12h 内补发错过的 19:00。
 - HTTP API + `/healthz`，Docker healthcheck，Home Assistant 可直接读取。
 - 本地预览：`digest --dry-run` 输出 HTML 到 `data/outbox/`，不发信。
+- 跨平台客户端：Flutter 阅读流，支持 Android / iOS / Web / Linux / macOS / Windows。
 
 ## 快速开始
 
@@ -204,7 +205,7 @@ rm -f data/readhub.db*
 - `data/readhub.db`：SQLite，WAL 模式，记录条目、首次发现时间、发送状态、每次 run 的结果、feed 健康状态。
 - `data/outbox/`：dry-run 预览文件。
 - 只发送 `sent_at IS NULL` 的条目；发送成功后在同一事务中标记，失败则保持待发。
-- 首次运行只把 24h 内的内容作为待发，更早的标记为 `baseline`；可通过 `initialLookbackHours` 调整。
+- 首次运行只把 24h 内的内容作为待发，更早的标记为 `baseline`；新增作者后的首次采集也按同样规则处理，只补最近内容。可通过 `initialLookbackHours` 调整。
 - 没有新内容时默认不发信（`sendWhenEmpty: false`），避免打扰。改成 `true` 会每天发一封「今日无更新」。
 - 单封邮件最多 `maxItemsPerDigest` 条；超出部分留在下次推送。
 
@@ -215,9 +216,10 @@ rm -f data/readhub.db*
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/healthz` | 容器健康、最近采集/推送、待发数、feed 错误 |
+| GET | `/api/v1/overview?limit=50` | 客户端聚合接口：状态、订阅、最新日报与条目 |
 | GET | `/api/v1/digests/latest` | 最新成功推送的 JSON（含综述、条目） |
 | POST | `/api/v1/digests/run` | 异步触发一次推送；运行中 409，SMTP 未配置 503 |
-| GET | `/api/v1/items?since=ISO&limit=50` | 已采集条目，供传感器/未来页面使用 |
+| GET | `/api/v1/items?since=ISO&limit=50` | 已采集条目，供传感器/页面使用 |
 
 示例：
 
@@ -225,6 +227,20 @@ rm -f data/readhub.db*
 TOKEN=$(grep '^API_TOKEN=' .env | cut -d= -f2-)
 curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/api/v1/digests/latest
 ```
+
+### Flutter 客户端
+
+仓库里的 [app/](app/) 是一个 Flutter 跨平台客户端，读取 `/api/v1/overview`：
+
+```bash
+cd app
+flutter pub get
+flutter run -d chrome --web-port 5173
+```
+
+打开后在「设置」里填服务地址和 `.env` 中的 `API_TOKEN`。手机访问需要把 `8787` 暴露到局域网或通过 Tailscale 连接；详细说明、构建方式和平台支持见 [app/README.md](app/README.md)。
+
+API 已为 Web 客户端开启 CORS，但所有 `/api/` 读取仍要求 Bearer Token。
 
 Home Assistant 接入示例见 [docs/home-assistant.md](docs/home-assistant.md)。
 
@@ -274,6 +290,7 @@ npm run cli -- digest --dry-run --no-llm
 
 ```
 src/            config / db / rsshub / normalize / llm / render / mailer / service / scheduler / server
+app/            Flutter 跨平台客户端（阅读流 / 设置 / 日报摘要）
 config/         feeds.yaml（作者、时间、条数）
 test/           单元与集成测试 + RSS fixture
 data/           SQLite 与 outbox（运行时生成，gitignore）
