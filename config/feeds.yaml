@@ -22,6 +22,12 @@ authors:
     includeTypes: [answer, article, pin]
     enabled: true
 
+  - name: 我在阳台晒腊肉
+    zhihuId: di-da-chui
+    sources: [activities]
+    includeTypes: [answer, article, pin]
+    enabled: true
+
 # 以后可接任意 RSS，例如其他博客/Newsletter。
 extraFeeds: []
 #  - name: 某博客

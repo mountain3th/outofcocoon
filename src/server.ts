@@ -3,16 +3,47 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Env } from './config.js';
 import { logger as defaultLogger, type Logger } from './logger.js';
 import type { ReadHubService } from './service.js';
+import type { StoredItem } from './store.js';
+
+// The Flutter client can run as a web app, so every response carries permissive CORS
+// headers. Reads still require the bearer token; no cookies or credentials are used.
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Max-Age': '86400',
+};
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
+    ...CORS_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'Content-Length': Buffer.byteLength(body),
   });
   res.end(body);
+}
+
+function toApiItem(item: StoredItem): Record<string, unknown> {
+  return {
+    id: item.id,
+    title: item.title,
+    url: item.url,
+    type: item.type,
+    author: item.author,
+    source: item.sourceName,
+    excerpt: item.excerpt,
+    published_at: item.publishedAt,
+    first_seen_at: item.firstSeenAt,
+    sent_at: item.sentAt,
+  };
+}
+
+function parseLimit(url: URL): number {
+  const rawLimit = Number(url.searchParams.get('limit') ?? '50');
+  return Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, Math.floor(rawLimit))) : 50;
 }
 
 function bearerMatches(req: IncomingMessage, token: string): boolean {
@@ -40,6 +71,12 @@ export function createHttpServer(service: ReadHubService, env: Env, log: Logger 
     });
 
     try {
+      if (method === 'OPTIONS') {
+        res.writeHead(204, { ...CORS_HEADERS, 'Content-Length': '0' });
+        res.end();
+        return;
+      }
+
       if (url.pathname === '/healthz' && method === 'GET') {
         const status = service.status();
         sendJson(res, 200, {
@@ -92,30 +129,33 @@ export function createHttpServer(service: ReadHubService, env: Env, log: Logger 
         return;
       }
 
+      if (url.pathname === '/api/v1/overview' && method === 'GET') {
+        const status = service.status();
+        sendJson(res, 200, {
+          generated_at: new Date().toISOString(),
+          status,
+          digest: service.latestDigestForApi(),
+          items: service.listItems(null, parseLimit(url)).map(toApiItem),
+        });
+        return;
+      }
+
       if (url.pathname === '/api/v1/items' && method === 'GET') {
         const since = url.searchParams.get('since');
         if (since && Number.isNaN(new Date(since).getTime())) {
           sendJson(res, 400, { error: 'since must be an ISO date' });
           return;
         }
-        const rawLimit = Number(url.searchParams.get('limit') ?? '50');
-        const limit = Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, Math.floor(rawLimit))) : 50;
-        const items = service.listItems(since, limit).map((item) => ({
-          id: item.id,
-          title: item.title,
-          url: item.url,
-          type: item.type,
-          author: item.author,
-          source: item.sourceName,
-          published_at: item.publishedAt,
-          first_seen_at: item.firstSeenAt,
-          sent_at: item.sentAt,
-        }));
+        const items = service.listItems(since, parseLimit(url)).map(toApiItem);
         sendJson(res, 200, { items });
         return;
       }
 
-      if (url.pathname.startsWith('/api/v1/digests') || url.pathname.startsWith('/api/v1/items')) {
+      if (
+        url.pathname.startsWith('/api/v1/digests') ||
+        url.pathname.startsWith('/api/v1/items') ||
+        url.pathname.startsWith('/api/v1/overview')
+      ) {
         sendJson(res, 405, { error: 'method not allowed' });
         return;
       }

@@ -123,3 +123,54 @@ test('api returns 503 when API_TOKEN is not configured', async () => {
     ctx.close();
   }
 });
+
+test('overview returns status, digest and enriched items', async () => {
+  const ctx = await setup();
+  try {
+    ctx.store.upsertItem(
+      {
+        id: '1',
+        canonicalUrl: 'https://www.zhihu.com/p/1',
+        url: 'https://www.zhihu.com/p/1',
+        type: 'article',
+        title: '标题',
+        author: '作者',
+        excerpt: '摘要',
+        contentText: '正文',
+        publishedAt: '2026-11-20T03:00:00.000Z',
+        sourceKey: 'k',
+        sourceName: '作者',
+      },
+      '2026-11-20T04:00:00.000Z',
+    );
+    const response = await fetch(`${ctx.base}/api/v1/overview?limit=10`, {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('access-control-allow-origin'), '*');
+    const body = (await response.json()) as {
+      status: { pending: number; feeds: unknown[] };
+      digest: unknown;
+      items: Array<{ title: string; excerpt: string; sent_at: string | null }>;
+    };
+    assert.equal(body.status.pending, 1);
+    assert.equal(body.digest, null);
+    assert.equal(body.items[0]?.title, '标题');
+    assert.equal(body.items[0]?.excerpt, '摘要');
+    assert.equal(body.items[0]?.sent_at, null);
+  } finally {
+    ctx.close();
+  }
+});
+
+test('cors preflight is answered without a token', async () => {
+  const ctx = await setup();
+  try {
+    const response = await fetch(`${ctx.base}/api/v1/overview`, { method: 'OPTIONS' });
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get('access-control-allow-origin'), '*');
+    assert.match(response.headers.get('access-control-allow-headers') ?? '', /Authorization/);
+  } finally {
+    ctx.close();
+  }
+});

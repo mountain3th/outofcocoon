@@ -184,3 +184,84 @@ test('service sends an empty digest when configured', async () => {
     ctx.cleanup();
   }
 });
+
+test('service baselines old items for a newly added feed', async () => {
+  const dir = mkdtempSync(join(process.cwd(), 'data', 'test-'));
+  const env = parseEnv({
+    SMTP_USER: 'a@163.com',
+    SMTP_PASS: 'secret',
+    MAIL_FROM: 'a@163.com',
+    DATA_DIR: dir,
+  });
+  const store = new Store(openDatabase(':memory:'));
+  const mailer: Mailer = {
+    async send() {
+      return 'message-1';
+    },
+    async verify() {},
+  };
+  const newAuthorFeed = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>新作者的知乎动态</title>
+    <item>
+      <title>新作者回答了问题: 新鲜回答</title>
+      <link>https://www.zhihu.com/question/9001/answer/9001</link>
+      <guid>https://www.zhihu.com/question/9001/answer/9001</guid>
+      <pubDate>Fri, 20 Nov 2026 02:00:00 GMT</pubDate>
+      <description><![CDATA[<p>24 小时内。</p>]]></description>
+    </item>
+    <item>
+      <title>新作者回答了问题: 旧回答</title>
+      <link>https://www.zhihu.com/question/9002/answer/9002</link>
+      <guid>https://www.zhihu.com/question/9002/answer/9002</guid>
+      <pubDate>Wed, 18 Nov 2026 02:00:00 GMT</pubDate>
+      <description><![CDATA[<p>超过 24 小时。</p>]]></description>
+    </item>
+  </channel>
+</rss>`;
+  const fetchImpl = (async (input: string | URL | Request) => {
+    const url = String(input);
+    return new Response(url.includes('new-author') ? newAuthorFeed : fixture, {
+      status: 200,
+      headers: { 'Content-Type': 'application/rss+xml' },
+    });
+  }) as typeof fetch;
+  const baseAuthor = { name: '派大星皮皮', zhihuId: 'xiao-peng-61-47' };
+
+  try {
+    const first = new ReadHubService({
+      env,
+      config: parseAppConfig({ authors: [baseAuthor] }),
+      store,
+      mailer,
+      fetchImpl,
+      now: () => NOW,
+      log,
+    });
+    await first.ingest('test');
+    assert.equal((await first.runDigest({ noLlm: true })).status, 'sent');
+    assert.equal(store.countPending(), 0);
+
+    const second = new ReadHubService({
+      env,
+      config: parseAppConfig({ authors: [baseAuthor, { name: '新作者', zhihuId: 'new-author' }] }),
+      store,
+      mailer,
+      fetchImpl,
+      now: () => NOW,
+      log,
+    });
+    const summary = await second.ingest('test');
+    assert.equal(summary.ok, 2);
+    assert.equal(store.countPending(), 1);
+
+    const added = store.itemsSince(null, 20).filter((item) => item.sourceKey === 'new-author:activities');
+    assert.equal(added.length, 2);
+    assert.equal(added.find((item) => item.title.includes('旧回答'))?.sentAt, 'baseline');
+    assert.equal(added.find((item) => item.title.includes('新鲜回答'))?.sentAt, null);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

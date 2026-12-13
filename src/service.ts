@@ -162,6 +162,15 @@ export class ReadHubService {
     const now = this.now();
     const seenAt = now.toISOString();
     const hasSentDigest = this.deps.store.lastSuccessfulDigestAt() !== null;
+    // Feeds that have succeeded before already passed their own initial lookback window.
+    // A newly added author therefore behaves like a first run instead of flooding the digest
+    // with everything RSSHub currently returns.
+    const knownFeeds = new Set(
+      this.deps.store
+        .feedStates()
+        .filter((state) => state.lastSuccessAt !== null)
+        .map((state) => state.feedKey),
+    );
     const cutoff = new Date(now.getTime() - this.deps.config.initialLookbackHours * 3600_000);
     const summary: IngestSummary = {
       feeds: this.targets.length,
@@ -200,7 +209,9 @@ export class ReadHubService {
               summary.filtered += 1;
               continue;
             }
-            const baseline = !hasSentDigest && normalized.item.publishedAt < cutoff.toISOString();
+            const baseline =
+              (!hasSentDigest || !knownFeeds.has(target.key)) &&
+              normalized.item.publishedAt < cutoff.toISOString();
             const result = this.deps.store.upsertItem(normalized.item, seenAt, { baseline });
             if (result === 'inserted') summary.inserted += 1;
             else summary.updated += 1;
