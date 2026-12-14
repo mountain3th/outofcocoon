@@ -22,6 +22,7 @@ RSSHub（知乎路由） → 每小时采集 → SQLite 去重
 - HTTP API + `/healthz`，Docker healthcheck，Home Assistant 可直接读取。
 - 本地预览：`digest --dry-run` 输出 HTML 到 `data/outbox/`，不发信。
 - 跨平台客户端：Flutter 极简阅读流，支持 Android / iOS / Web / Linux / macOS / Windows。
+- Android 发布：上传密钥签名、AAB/APK 构建脚本、GitHub Actions 发布工作流。
 
 ## 快速开始
 
@@ -290,9 +291,10 @@ npm run cli -- digest --dry-run --no-llm
 
 ```
 src/            config / db / rsshub / normalize / llm / render / mailer / service / scheduler / server
-app/            Flutter 跨平台客户端（阅读流 / 设置 / 日报摘要）
+app/            Flutter 跨平台客户端（阅读流 / 设置 / 日报摘要 / Android 发布）
 config/         feeds.yaml（作者、时间、条数）
 test/           单元与集成测试 + RSS fixture
 data/           SQLite 与 outbox（运行时生成，gitignore）
 docs/           Home Assistant 接入示例
+.github/        Android Release CI
 ```

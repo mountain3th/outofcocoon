@@ -54,9 +54,11 @@ flutter run -d linux
 
 ```bash
 flutter build web --release     # app/build/web
-flutter build apk --release     # Android
+flutter build apk --release     # Android（需要 JDK + Android SDK）
 flutter build linux --release   # Linux 桌面
 ```
+
+Android 正式发布（签名 AAB / Play Console / CI）见 [android/RELEASE.md](android/RELEASE.md)。
 
 macOS / Windows 平台目录未随仓库生成时，在对应系统上执行：
 
