@@ -21,7 +21,7 @@ RSSHub（知乎路由） → 每小时采集 → SQLite 去重
 - 失败恢复：SMTP 失败不标记已发送，21:00 自动重试；服务重启后 12h 内补发错过的 19:00。
 - HTTP API + `/healthz`，Docker healthcheck，Home Assistant 可直接读取。
 - 本地预览：`digest --dry-run` 输出 HTML 到 `data/outbox/`，不发信。
-- 跨平台客户端：Flutter 阅读流，支持 Android / iOS / Web / Linux / macOS / Windows。
+- 跨平台客户端：Flutter 极简阅读流，支持 Android / iOS / Web / Linux / macOS / Windows。
 
 ## 快速开始
 

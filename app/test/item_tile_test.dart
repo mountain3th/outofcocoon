@@ -1,11 +1,11 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:readhub/core/theme.dart';
 import 'package:readhub/data/models.dart';
-import 'package:readhub/widgets/item_card.dart';
+import 'package:readhub/widgets/item_tile.dart';
 
 void main() {
-  testWidgets('item card renders type, title, excerpt and status', (
+  testWidgets('item tile renders the minimal metadata, title and excerpt', (
     tester,
   ) async {
     const item = ReadHubItem(
@@ -24,15 +24,13 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: ReadHubTheme.light(),
-        home: Scaffold(
-          body: SingleChildScrollView(child: ReadHubItemCard(item: item)),
-        ),
+        home: Scaffold(body: ItemTile(item: item)),
       ),
     );
 
     expect(find.text('回答'), findsOneWidget);
     expect(find.text('如何看待 2026 年 12 月 14 日 A 股行情？'), findsOneWidget);
-    expect(find.text('待推送'), findsOneWidget);
+    expect(find.textContaining('待推送'), findsOneWidget);
     expect(find.textContaining('周四大跳水'), findsOneWidget);
   });
 }
