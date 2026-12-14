@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../core/theme.dart';
@@ -134,9 +134,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -380,8 +379,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       const _InfoRow(
                         icon: Icons.phone_android_rounded,
                         title: '手机 / 平板',
-                        body:
-                            '把 docker-compose.yml 的 8787 映射到局域网，或通过 Tailscale 访问，再填写对应的 http 地址。',
+                        body: '把 docker-compose.yml 的 8787 映射到局域网，或通过 Tailscale 访问，再填写对应的 http 地址。',
                       ),
                       Divider(
                         height: 24,
@@ -390,8 +388,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       const _InfoRow(
                         icon: Icons.lock_outline_rounded,
                         title: 'Token 安全',
-                        body:
-                            'API_TOKEN 只保存在本机偏好设置中，请求通过 Authorization 头发送，不写入日志。',
+                        body: 'API_TOKEN 只保存在本机偏好设置中，请求通过 Authorization 头发送，不写入日志。',
                       ),
                     ],
                   ),

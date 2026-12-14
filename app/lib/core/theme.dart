@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ReadHubColors {
   static const seed = Color(0xFF1D6A52);

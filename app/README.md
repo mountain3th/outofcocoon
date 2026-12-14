@@ -13,7 +13,7 @@
 
 ## 环境
 
-- Flutter 3.44 或更新版本（Dart 3.9+）。
+- Flutter 3.47 或更新版本（推荐当前 stable 3.50.3，Dart 3.13+）。
 - 已运行的 ReadHub 服务，`.env` 中配置了 `API_TOKEN`。
 
 ## 运行
