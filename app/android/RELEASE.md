@@ -2,6 +2,8 @@
 
 ReadHub 的 Android 包名是 `com.readhub.readhub`，发布产物为 AAB（Google Play）和可选 APK（侧载测试）。
 
+当前构建链：Flutter 3.50.3、Gradle 9.5.0、AGP 9.3.1、Kotlin 2.4.20、compileSdk 36。
+
 ## 1. 准备环境
 
 需要 JDK 17+ 和 Android SDK（`compileSdk 36`、`build-tools`、`platform-tools`）：

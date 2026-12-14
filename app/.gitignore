@@ -49,3 +49,7 @@ app.*.map.json
 /android/*.jks
 /android/*.keystore
 /android/upload-keystore.*
+
+# Android Gradle build outputs
+/android/build/
+/android/app/.cxx/

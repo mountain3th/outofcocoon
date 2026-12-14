@@ -1,5 +1,8 @@
 allprojects {
     repositories {
+        // China mirrors first; remove these if you build outside China.
+        maven { url = uri("https://maven.aliyun.com/repository/google") }
+        maven { url = uri("https://maven.aliyun.com/repository/public") }
         google()
         mavenCentral()
     }
