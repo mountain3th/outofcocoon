@@ -79,8 +79,8 @@ Map<String, dynamic> compareFeeds(FetchResult direct, FetchResult rsshub) {
   for (final key in matchedKeys) {
     final d = directByLink[key]!;
     final r = rsshubByLink[key]!;
-    final dTitle = _normText(d.title);
-    final rTitle = _normText(r.title);
+    final dTitle = _normText(stripHtml(d.title));
+    final rTitle = _normText(stripHtml(r.title));
     final titleEqual = dTitle == rTitle;
     if (titleEqual) titleMatches++;
     final dAuthor = _normText(d.author);

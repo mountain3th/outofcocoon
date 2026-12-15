@@ -851,7 +851,8 @@ class ZhihuClient {
       );
     }
     final decoded = api.decoded;
-    if (decoded is! List) {
+    final dataList = _extractDataList(decoded);
+    if (dataList == null) {
       return ZhihuFetchOutcome(
         result: FetchResult(
           route: 'zhihu/activities/$id',
@@ -866,13 +867,15 @@ class ZhihuClient {
         meta: meta,
       );
     }
+    final paging = _pagingFrom(decoded);
+    if (paging != null) meta['paging'] = paging;
     final items = <FeedItem>[];
     final skippedTypes = <String>[];
     String actorName = id;
     String actorHeadline = '';
     String actorAvatar = '';
-    if (decoded.isNotEmpty && decoded.first is Map) {
-      final actor = decoded.first['actor'];
+    if (dataList.isNotEmpty && dataList.first is Map) {
+      final actor = dataList.first['actor'];
       if (actor is Map) {
         actorName = actor['name']?.toString() ?? id;
         actorHeadline = (actor['headline'] ?? actor['description'] ?? '')
@@ -880,7 +883,7 @@ class ZhihuClient {
         actorAvatar = actor['avatar_url']?.toString() ?? '';
       }
     }
-    for (final raw in decoded) {
+    for (final raw in dataList) {
       if (raw is! Map) continue;
       final activity = Map<String, dynamic>.from(raw);
       final targetRaw = activity['target'];
@@ -1022,7 +1025,8 @@ class ZhihuClient {
       );
     }
     final decoded = api.decoded;
-    if (decoded is! List) {
+    final dataList = _extractDataList(decoded);
+    if (dataList == null) {
       return ZhihuFetchOutcome(
         result: FetchResult(
           route: 'zhihu/answers/$id',
@@ -1036,8 +1040,10 @@ class ZhihuClient {
         meta: meta,
       );
     }
+    final paging = _pagingFrom(decoded);
+    if (paging != null) meta['paging'] = paging;
     final items = <FeedItem>[];
-    for (final raw in decoded) {
+    for (final raw in dataList) {
       if (raw is! Map) continue;
       final answer = Map<String, dynamic>.from(raw);
       final question = answer['question'] is Map
@@ -1136,7 +1142,8 @@ class ZhihuClient {
       );
     }
     final decoded = api.decoded;
-    if (decoded is! List) {
+    final dataList = _extractDataList(decoded);
+    if (dataList == null) {
       return ZhihuFetchOutcome(
         result: FetchResult(
           route: 'zhihu/posts/$id',
@@ -1150,8 +1157,10 @@ class ZhihuClient {
         meta: meta,
       );
     }
+    final paging = _pagingFrom(decoded);
+    if (paging != null) meta['paging'] = paging;
     final items = <FeedItem>[];
-    for (final raw in decoded) {
+    for (final raw in dataList) {
       if (raw is! Map) continue;
       final article = Map<String, dynamic>.from(raw);
       final author = article['author'] is Map
@@ -1189,6 +1198,21 @@ class ZhihuClient {
       meta: meta,
     );
   }
+}
+
+List<dynamic>? _extractDataList(dynamic decoded) {
+  if (decoded is List) return decoded;
+  if (decoded is Map && decoded['data'] is List) {
+    return List<dynamic>.from(decoded['data'] as List);
+  }
+  return null;
+}
+
+Map<String, dynamic>? _pagingFrom(dynamic decoded) {
+  if (decoded is Map && decoded['paging'] is Map) {
+    return Map<String, dynamic>.from(decoded['paging'] as Map);
+  }
+  return null;
 }
 
 dynamic _tryJson(String body) {

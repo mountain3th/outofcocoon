@@ -33,7 +33,11 @@ class SpikeEnv {
     );
   }
 
-  String get zhihuCookies => dotenv['ZHIHU_COOKIES']?.trim() ?? '';
+  String get zhihuCookies {
+    final fromDotenv = dotenv['ZHIHU_COOKIES']?.trim() ?? '';
+    if (fromDotenv.isNotEmpty) return fromDotenv;
+    return rsshubEnv['ZHIHU_COOKIES']?.trim() ?? '';
+  }
 
   /// BILIBILI_COOKIE_<label>. Hop-by-hop lookup exists, but RSSHub itself
   /// treats the suffix as a label and may use any configured cookie.
