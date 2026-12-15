@@ -196,9 +196,10 @@ cd /home/sam/Desktop/readhub
 cp config/rsshub.env.example config/rsshub.env
 ```
 
-编辑 `config/rsshub.env`，按订阅的 UID 命名（后缀只是配置项标识，建议与 UID 一致便于管理）：
+编辑 `config/rsshub.env`。后缀只是配置项标识，**不需要等于你自己的 B 站 UID**，也不需要必须等于目标 UID；按目标 UID 命名只是方便管理。值才是你登录 B 站后的 Cookie：
 
 ```dotenv
+# 123456 是标签，可以换成 MY 或任意名字
 BILIBILI_COOKIE_123456=SESSDATA=...; bili_jct=...; buvid3=...
 ```
 
