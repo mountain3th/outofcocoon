@@ -29,6 +29,7 @@ export interface FeedTarget {
   name: string;
   url: string;
   includeTypes?: ItemType[];
+  subscriptionId?: string;
 }
 
 export interface IngestError {
@@ -115,6 +116,7 @@ export function buildSubscriptionTargets(subscriptions: Subscription[], env: Env
         name: subscription.name,
         url,
         includeTypes: subscription.includeTypes.length > 0 ? subscription.includeTypes : undefined,
+        subscriptionId: subscription.id,
       });
     }
   }
@@ -193,6 +195,12 @@ export class ReadHubService {
     return created;
   }
 
+  async refreshSubscription(id: string): Promise<IngestSummary | null> {
+    const subscription = this.deps.store.getSubscription(id);
+    if (!subscription) return null;
+    return this.ingest(`subscription:${id}`, { subscriptionId: id });
+  }
+
   setSubscriptionEnabled(id: string, enabled: boolean): Subscription | null {
     const updated = this.deps.store.updateSubscription(id, { enabled });
     if (updated) this.reloadSubscriptions();
@@ -226,11 +234,17 @@ export class ReadHubService {
     return last?.status === 'failed' && this.deps.store.countPending() > 0;
   }
 
-  async ingest(trigger = 'manual'): Promise<IngestSummary> {
+  async ingest(
+    trigger = 'manual',
+    options: { subscriptionId?: string } = {},
+  ): Promise<IngestSummary> {
+    const targets = options.subscriptionId
+      ? this.targets.filter((target) => target.subscriptionId === options.subscriptionId)
+      : this.targets;
     if (this.ingestRunning) {
       this.log.warn('ingest skipped: already running', { trigger });
       return {
-        feeds: this.targets.length,
+        feeds: targets.length,
         ok: 0,
         failed: 0,
         items: 0,
@@ -257,7 +271,7 @@ export class ReadHubService {
     );
     const cutoff = new Date(now.getTime() - this.deps.config.initialLookbackHours * 3600_000);
     const summary: IngestSummary = {
-      feeds: this.targets.length,
+      feeds: targets.length,
       ok: 0,
       failed: 0,
       items: 0,
@@ -269,7 +283,7 @@ export class ReadHubService {
     };
 
     try {
-      for (const target of this.targets) {
+      for (const target of targets) {
         try {
           const feed = await fetchFeed(target.url, {
             fetchImpl: this.deps.fetchImpl,
@@ -314,7 +328,7 @@ export class ReadHubService {
           this.log.error('feed failed', { feed: target.key, error: message });
         }
       }
-      this.lastIngestAt = seenAt;
+      if (!options.subscriptionId) this.lastIngestAt = seenAt;
       summary.durationMs = Date.now() - started;
       this.log.info('ingest finished', {
         trigger,

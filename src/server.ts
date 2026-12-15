@@ -184,7 +184,22 @@ export function createHttpServer(service: ReadHubService, env: Env, log: Logger 
 
       if (url.pathname === '/api/v1/subscriptions' && method === 'POST') {
         const subscription = service.addSubscription(await readJsonBody(req));
-        sendJson(res, 201, { subscription });
+        const refresh =
+          url.searchParams.get('refresh') === '1' ? await service.refreshSubscription(subscription.id) : null;
+        sendJson(res, 201, { subscription, ...(refresh ? { refresh } : {}) });
+        return;
+      }
+
+      const subscriptionRefreshMatch = url.pathname.match(/^\/api\/v1\/subscriptions\/([^/]+)\/refresh$/);
+      if (subscriptionRefreshMatch && method === 'POST') {
+        const summary = await service.refreshSubscription(
+          decodeURIComponent(subscriptionRefreshMatch[1] ?? ''),
+        );
+        if (!summary) {
+          sendJson(res, 404, { error: 'subscription not found' });
+          return;
+        }
+        sendJson(res, 200, { summary });
         return;
       }
 

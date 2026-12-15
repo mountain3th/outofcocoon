@@ -121,4 +121,43 @@ void main() {
     expect(subscriptions.single.platform, SubscriptionPlatform.bilibili);
     expect(subscriptions.single.identifier, '2');
   });
+
+  test('createSubscription asks the server to refresh immediately', () async {
+    final client = MockClient((request) async {
+      expect(request.url.path, '/api/v1/subscriptions');
+      expect(request.url.queryParameters['refresh'], '1');
+      expect(request.method, 'POST');
+      return http.Response(
+        jsonEncode({
+          'subscription': {
+            'id': 's2',
+            'platform': 'bilibili',
+            'name': '碧诗',
+            'identifier': '2',
+            'sources': ['dynamic'],
+            'includeTypes': ['video', 'dynamic', 'article'],
+            'enabled': true,
+          },
+          'refresh': {'feeds': 1, 'ok': 1},
+        }),
+        201,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+
+    final api = ReadHubApi(
+      baseUrl: 'http://127.0.0.1:8787',
+      token: 'secret',
+      client: client,
+    );
+    final subscription = await api.createSubscription(
+      platform: SubscriptionPlatform.bilibili,
+      name: '碧诗',
+      identifier: '2',
+      sources: const ['dynamic'],
+    );
+
+    expect(subscription.identifier, '2');
+    expect(subscription.platform, SubscriptionPlatform.bilibili);
+  });
 }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { parseAppConfig, parseEnv } from '../src/config.js';
@@ -9,8 +10,9 @@ import { ReadHubService } from '../src/service.js';
 import { Store } from '../src/store.js';
 
 const log = createLogger('error');
+const fixture = readFileSync(new URL('./fixtures/feed.xml', import.meta.url), 'utf8');
 
-async function setup(withToken = true) {
+async function setup(withToken = true, fetchImpl?: typeof fetch) {
   const env = parseEnv({
     API_TOKEN: withToken ? 'test-token' : '',
     SMTP_USER: 'a@163.com',
@@ -29,6 +31,7 @@ async function setup(withToken = true) {
       },
       async verify() {},
     },
+    fetchImpl,
     now: () => new Date('2026-11-20T04:00:00.000Z'),
     log,
   });
@@ -234,6 +237,67 @@ test('api manages subscriptions', async () => {
     const after = await fetch(`${ctx.base}/api/v1/subscriptions`, { headers: auth });
     const afterBody = (await after.json()) as { subscriptions: unknown[] };
     assert.equal(afterBody.subscriptions.length, 1);
+  } finally {
+    ctx.close();
+  }
+});
+
+
+test('refresh endpoint fetches one subscription immediately', async () => {
+  const feedFetch = (async () =>
+    new Response(fixture, {
+      status: 200,
+      headers: { 'Content-Type': 'application/rss+xml' },
+    })) as typeof fetch;
+  const ctx = await setup(true, feedFetch);
+  try {
+    const auth = { Authorization: 'Bearer test-token' };
+    const list = await fetch(`${ctx.base}/api/v1/subscriptions`, { headers: auth });
+    const body = (await list.json()) as { subscriptions: Array<{ id: string }> };
+    const id = body.subscriptions[0]?.id;
+    assert.ok(id);
+
+    const refresh = await fetch(`${ctx.base}/api/v1/subscriptions/${id}/refresh`, {
+      method: 'POST',
+      headers: auth,
+    });
+    assert.equal(refresh.status, 200);
+    const refreshBody = (await refresh.json()) as { summary: { feeds: number; ok: number; inserted: number } };
+    assert.equal(refreshBody.summary.feeds, 1);
+    assert.equal(refreshBody.summary.ok, 1);
+    assert.equal(refreshBody.summary.inserted, 4);
+    assert.equal(ctx.store.countPending(), 3);
+  } finally {
+    ctx.close();
+  }
+});
+
+test('creating a subscription with refresh=1 fetches it immediately', async () => {
+  const feedFetch = (async () =>
+    new Response(fixture, {
+      status: 200,
+      headers: { 'Content-Type': 'application/rss+xml' },
+    })) as typeof fetch;
+  const ctx = await setup(true, feedFetch);
+  try {
+    const response = await fetch(`${ctx.base}/api/v1/subscriptions?refresh=1`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        platform: 'zhihu',
+        name: '新作者',
+        identifier: 'new-author',
+        sources: ['activities'],
+      }),
+    });
+    assert.equal(response.status, 201);
+    const body = (await response.json()) as {
+      subscription: { id: string };
+      refresh: { feeds: number; ok: number };
+    };
+    assert.equal(body.refresh.feeds, 1);
+    assert.equal(body.refresh.ok, 1);
+    assert.ok(body.subscription.id);
   } finally {
     ctx.close();
   }

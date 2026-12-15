@@ -273,3 +273,19 @@ test('service baselines old items for a newly added feed', async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('service refreshes a single subscription immediately', async () => {
+  const ctx = setup();
+  try {
+    const subscription = ctx.store.listSubscriptions()[0];
+    assert.ok(subscription);
+    const summary = await ctx.service.refreshSubscription(subscription.id);
+    assert.equal(summary?.feeds, 1);
+    assert.equal(summary?.ok, 1);
+    assert.equal(summary?.inserted, 4);
+    assert.equal(ctx.service.status().lastIngestAt, null);
+    assert.equal(await ctx.service.refreshSubscription('missing-id'), null);
+  } finally {
+    ctx.cleanup();
+  }
+});

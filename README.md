@@ -132,7 +132,7 @@ docker compose up -d --force-recreate digest
 
 首次启动时，`config/feeds.yaml` 会作为初始种子写入 SQLite；之后订阅以 **App 的「设置 → 订阅」** 或 API 为准。
 
-- 想改订阅：打开 App → 设置 → 订阅，添加/停用/删除
+- 想改订阅：打开 App → 设置 → 订阅，添加/停用/删除；添加后会立即抓取一次新订阅
 - 知乎：填主页 URL 最后一段，例如 `xiao-peng-61-47`
 - B站：填空间页 UID，例如 `2`
 - RSS：填完整 feed 地址
@@ -250,6 +250,7 @@ rm -f data/readhub.db*
 | GET | `/api/v1/subscriptions` | 当前订阅列表 |
 | POST | `/api/v1/subscriptions` | 添加订阅（知乎 / B站 / RSS） |
 | PATCH | `/api/v1/subscriptions/:id` | 启用 / 停用订阅 |
+| POST | `/api/v1/subscriptions/:id/refresh` | 立即抓取单个订阅 |
 | DELETE | `/api/v1/subscriptions/:id` | 删除订阅 |
 | GET | `/api/v1/digests/latest` | 最新成功推送的 JSON（含综述、条目） |
 | POST | `/api/v1/digests/run` | 异步触发一次推送；运行中 409，SMTP 未配置 503 |
@@ -284,6 +285,8 @@ curl -X POST http://127.0.0.1:8787/api/v1/subscriptions \
   -H 'Content-Type: application/json' \
   -d '{"platform":"bilibili","name":"某UP","identifier":"123456","sources":["dynamic"]}'
 ```
+
+`POST /api/v1/subscriptions` 默认只创建；加 `?refresh=1` 会在返回前立即抓取一次（App 添加订阅时使用）。单独重试某个订阅用 `POST /api/v1/subscriptions/:id/refresh`。
 
 首次启动会把 `feeds.yaml` 里的作者和 RSS 导入 SQLite；导入完成后修改 YAML 不会覆盖已有订阅。
 
