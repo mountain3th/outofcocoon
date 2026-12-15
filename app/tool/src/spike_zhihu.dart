@@ -567,8 +567,9 @@ class ZhihuClient {
   }
 
   String get cookieMode {
-    if (hasUsableCookiePair)
+    if (hasUsableCookiePair) {
       return 'configured ZHIHU_COOKIES (d_c0 + __zse_ck)';
+    }
     if (cookiesRaw.trim().isEmpty) return 'none (ZHIHU_COOKIES empty)';
     return 'partial ZHIHU_COOKIES (missing d_c0 or __zse_ck)';
   }

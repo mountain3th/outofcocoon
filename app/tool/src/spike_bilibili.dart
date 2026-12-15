@@ -88,7 +88,7 @@ class BilibiliClient {
     );
   }
 
-  /// Prefer BILIBILI_COOKIE_<uid>; RSSHub itself treats the suffix as a label
+  /// Prefer `BILIBILI_COOKIE_<uid>`; RSSHub itself treats the suffix as a label
   /// and can pick any configured cookie. Match RSSHub by falling back to the
   /// first configured cookie.
   String? _configuredCookie(String uid) {
@@ -409,9 +409,9 @@ class BilibiliClient {
       'User-Agent': bilibiliUserAgent,
       'Referer': referer,
       'Accept': 'application/json, text/plain, */*',
-      if (origin != null) 'Origin': origin,
       if (cookie != null && cookie.isNotEmpty) 'Cookie': cookie,
     };
+    if (origin != null) headers['Origin'] = origin;
     try {
       final resp = await http.get(url, headers: headers);
       dynamic decoded;
@@ -452,8 +452,9 @@ class BilibiliClient {
     final none = _asMap(major['none']);
     if (none.isNotEmpty && none['tips'] != null) return none['tips'].toString();
     final courses = _asMap(major['courses']);
-    if (courses.isNotEmpty)
+    if (courses.isNotEmpty) {
       return '${courses['title'] ?? ''} - ${courses['sub_title'] ?? ''}';
+    }
     final liveRcmd = _asMap(major['live_rcmd']);
     if (liveRcmd['content'] is String) {
       try {
@@ -479,8 +480,9 @@ class BilibiliClient {
       return text.isNotEmpty ? '$text<br>//转发自: $d' : d;
     }
     final live = _asMap(major['live']);
-    if (live.isNotEmpty)
+    if (live.isNotEmpty) {
       return '${live['desc_first'] ?? ''}<br>${live['desc_second'] ?? ''}';
+    }
     final liveRcmd = _asMap(major['live_rcmd']);
     if (liveRcmd['content'] is String) {
       try {
@@ -491,8 +493,9 @@ class BilibiliClient {
       } catch (_) {}
     }
     final opus = _asMap(major['opus']);
-    if (opus.isNotEmpty)
+    if (opus.isNotEmpty) {
       return _asMap(opus['summary'])['text']?.toString() ?? '';
+    }
     final type = major['type']?.toString() ?? '';
     final key = type.replaceFirst('MAJOR_TYPE_', '').toLowerCase();
     return _asMap(major[key])['desc']?.toString() ?? '';
@@ -956,8 +959,9 @@ class BilibiliClient {
           : '';
       final m = RegExp(r'"pub_ts"\s*:\s*"?(\d+)"?').firstMatch(segment);
       final ts = m == null ? null : int.tryParse(m.group(1)!);
-      if (ts != null)
+      if (ts != null) {
         return DateTime.fromMillisecondsSinceEpoch(ts * 1000, isUtc: true);
+      }
     }
     final textMatch = RegExp(r'opus-module-author__pub__text[^>]*>\s*([^<]+)')
         .firstMatch(html);
@@ -1076,8 +1080,9 @@ class BilibiliClient {
           : Uri.parse(raw);
       if (uri.scheme != 'https') return null;
       final host = uri.host.toLowerCase();
-      if (host != 'bilibili.com' && !host.endsWith('.bilibili.com'))
+      if (host != 'bilibili.com' && !host.endsWith('.bilibili.com')) {
         return null;
+      }
       return uri.toString();
     } catch (_) {
       return null;

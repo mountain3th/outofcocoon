@@ -121,7 +121,7 @@
 1. **归档抓取模块**：把 `app/tool/src/spike_*.dart` 的逻辑移到 `app/lib/data/local_fetch/`（`ZhihuClient`/`BilibiliClient`/RSS parser/模型）。当前实现是纯 Dart、零第三方依赖，可直接复用；App 已有 `http`，也可改用 `package:http`，推荐加 `crypto`（MD5/HMAC）并保留/替换轻量 XML 解析。保持 `FeedItem` 字段与后端 `FeedItemInput` 对齐（title/link/guid/isoDate/pubDate/content/author），入库前复用后端的 canonical URL、去重、标题清洗规则。
 2. **凭证管理**：新增设置页/安全存储，分别保存：
    - B站：完整 Cookie（至少 `SESSDATA` 及动态所需的完整字段），按 UID/账号管理；先用 `/x/web-interface/nav` 校验登录态；`GenWebTicket` 获取 WBI 密钥并缓存。
-   - 知乎：保存 `ZHIHU_COOKIES`（需 `d_c0` + `__zse_ck`，本次已验证有效 Cookie 可直连）；无有效 Cookie 时 App 内明确提示 `activities/answers/posts` 不可用，或降级只抓 `pins`。可用 App 内置 WebView 打开知乎登录页后通过 `CookieManager` 读取 `.zhihu.com` Cookie（含 HttpOnly）并加密保存；系统浏览器无法自动读取 Cookie。当前 spike 只验证了外部注入 Cookie，WebView 登录流程尚未实现/真机验证。
+   - 知乎：保存 `ZHIHU_COOKIES`（需 `d_c0` + `__zse_ck`，本次已验证有效 Cookie 可直连）；无有效 Cookie 时 App 内明确提示 `activities/answers/posts` 不可用，或降级只抓 `pins`。可用 App 内置 WebView 打开知乎登录页后通过 `CookieManager` 读取 `.zhihu.com` Cookie（含 HttpOnly）并加密保存；系统浏览器无法自动读取 Cookie。当前已在 App 设置页实现「抓取凭证」内置 WebView 登录页（`app/lib/pages/cookie_login_page.dart`），支持知乎/B站登录后自动提取并加密保存 Cookie；该页面已通过 `flutter analyze`/`flutter test`，但因无 Android 设备/APK 构建超时未做真机验证。
    - 不把任何 Cookie/密钥打进代码或提交到仓库（本 worktree 的 `config/rsshub.env` 已被 `.gitignore` 忽略）。
 3. **网络与重试策略**：强制直连（不继承系统代理除非用户显式设置）；每路由独立失败隔离；对 403/-352/-412/-799 做退避和“需要更新 Cookie”的错误归类；保留 Chrome UA、Referer/Origin、`dm_img_*`，WBI 密钥按响应缓存；B站文章逐条抓取加小延迟。
 4. **后台调度与增量游标**：Android 用 WorkManager、iOS 用 BGTaskScheduler 注册每小时/合理间隔任务；本地数据库保存去重键、每路由 last offset/pn/时间水位；每次抓取尽量补拉第一页并处理分页；处理离线/失败补抓。注意 iOS 后台限制，必要时提示用户打开 App 时刷新。

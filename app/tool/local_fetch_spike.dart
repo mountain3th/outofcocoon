@@ -245,8 +245,9 @@ Future<void> main(List<String> argv) async {
 
   if (args.includeDefaults) {
     if (args.zhihuIds.isEmpty) args.zhihuIds.addAll(_defaultZhihuIds);
-    if (args.bilibiliUids.isEmpty)
+    if (args.bilibiliUids.isEmpty) {
       args.bilibiliUids.addAll(_defaultBilibiliUids);
+    }
     if (args.rssUrls.isEmpty) args.rssUrls.addAll(_defaultRssUrls);
   }
   if (args.command == 'zhihu') {

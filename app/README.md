@@ -8,7 +8,7 @@
 - 内容搜索：首页右上角搜索，按标题、摘要、正文和作者查找已采集条目。
 - 极简阅读流：最新日报摘要 + 平铺条目，不用卡片、渐变、筛选器和统计面板。
 - 条目只保留类型、作者、相对时间、标题和两行摘要，点击打开知乎原文。
-- 设置：服务地址、API Token、浅色 / 深色 / 跟随系统主题。
+- 设置：服务地址、API Token、内置登录获取抓取 Cookie、浅色 / 深色 / 跟随系统主题。
 - 连接测试：保存前先验证地址与 Token。
 - B站动态：填空间页 UID，默认抓 `dynamic`，也可选视频/图文。
 - 跨平台：Android、iOS、Web、Linux、macOS、Windows。
@@ -51,6 +51,16 @@ flutter run -d linux
 - **RSS**：填完整 feed 地址
 
 添加成功后会自动立刻抓取一次，正在拉取时按钮会显示转圈。列表里可以随时停用或删除；停用只暂停采集，删除会同时清理该订阅已采集的内容。B站动态如果返回 503，请参考根目录 README 的「B站 Cookie」配置 `BILIBILI_COOKIE_<UID>`。
+
+## 抓取凭证（内置登录页）
+
+设置 →「抓取凭证」提供 App 内置 WebView 登录页，用于后续 App 端直连抓取：
+
+- **知乎 Cookie**：在 WebView 中完成登录，点击右上角「完成」后读取 `.zhihu.com` Cookie（需包含 `d_c0`、`__zse_ck`、`z_c0`），缺失 `__zse_ck` 时会自动访问一次知乎首页刷新安全校验 Cookie。
+- **B站 Cookie**：在 WebView 中完成登录，点击右上角「完成」后读取 `.bilibili.com` Cookie（需包含 `SESSDATA`），并通过 `/x/web-interface/nav` 校验登录态。
+- Cookie 只保存在本机安全存储（Android Keystore / iOS Keychain 等），不会上传到后端或写入日志；可在设置中随时清除或重新登录。
+- 内置登录仅支持 Android / iOS / macOS / Windows 原生端；Web 和 Linux 端不提供（WebView/CORS 与安全存储限制）。页面按与抓取器一致的桌面 Chrome UA 加载。
+- 登录页中的验证码 / 短信验证需要用户手动完成，App 不会自动填写账号密码。
 
 ## 手机 / 平板访问
 

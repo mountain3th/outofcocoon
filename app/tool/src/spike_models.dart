@@ -96,12 +96,14 @@ String decodeHtmlEntities(String input) {
       final body = m.group(1)!;
       if (body.startsWith('#x') || body.startsWith('#X')) {
         final code = int.tryParse(body.substring(2), radix: 16);
-        if (code != null && code > 0 && code <= 0x10FFFF)
+        if (code != null && code > 0 && code <= 0x10FFFF) {
           return String.fromCharCode(code);
+        }
       } else if (body.startsWith('#')) {
         final code = int.tryParse(body.substring(1));
-        if (code != null && code > 0 && code <= 0x10FFFF)
+        if (code != null && code > 0 && code <= 0x10FFFF) {
           return String.fromCharCode(code);
+        }
       } else {
         final named = _namedEntities[body.toLowerCase()];
         if (named != null) return named;

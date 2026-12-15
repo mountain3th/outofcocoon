@@ -1,8 +1,13 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
+import '../core/cookie_utils.dart';
 import '../data/api_client.dart';
 import '../data/app_state.dart';
+import '../data/local_cookie_store.dart';
 import '../data/settings.dart';
+import 'cookie_login_page.dart';
 import 'subscriptions_page.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -21,6 +26,26 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _testing = false;
   String? _message;
   bool _isError = false;
+
+  final _credentialStore = LocalCredentialStore();
+  CookieRecord? _zhihuRecord;
+  CookieRecord? _bilibiliRecord;
+  bool _credentialsLoading = true;
+  bool _credentialsUnavailable = false;
+  String? _credentialMessage;
+  bool _credentialMessageIsError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_supportsCookieLogin()) {
+      _credentialsLoading = false;
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadCredentials();
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -110,6 +135,60 @@ class _SettingsPageState extends State<SettingsPage> {
     ).push(MaterialPageRoute<void>(builder: (_) => const SubscriptionsPage()));
   }
 
+  Future<void> _loadCredentials() async {
+    try {
+      final zhihu = await _credentialStore.load(CookiePlatform.zhihu);
+      final bilibili = await _credentialStore.load(CookiePlatform.bilibili);
+      if (!mounted) return;
+      setState(() {
+        _zhihuRecord = zhihu;
+        _bilibiliRecord = bilibili;
+        _credentialsLoading = false;
+        _credentialsUnavailable = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _credentialsLoading = false;
+        _credentialsUnavailable = true;
+      });
+    }
+  }
+
+  Future<void> _openLogin(CookiePlatform platform) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => CookieLoginPage(platform: platform),
+      ),
+    );
+    if (!mounted) return;
+    if (saved == true) {
+      setState(() {
+        _credentialMessage = '${platform.label} Cookie 已保存到本机安全存储。';
+        _credentialMessageIsError = false;
+      });
+      await _loadCredentials();
+    }
+  }
+
+  Future<void> _clearCredential(CookiePlatform platform) async {
+    try {
+      await _credentialStore.clear(platform);
+      if (!mounted) return;
+      setState(() {
+        _credentialMessage = '${platform.label} Cookie 已清除。';
+        _credentialMessageIsError = false;
+      });
+      await _loadCredentials();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _credentialMessage = '清除 ${platform.label} Cookie 失败，请重试。';
+        _credentialMessageIsError = true;
+      });
+    }
+  }
+
   void _setMessage(String message, {bool isError = false}) {
     if (!mounted) return;
     setState(() {
@@ -123,6 +202,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final state = AppScope.of(context);
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
+    final supportsCookieLogin = _supportsCookieLogin();
     return Scaffold(
       appBar: AppBar(title: const Text('设置')),
       body: SafeArea(
@@ -215,6 +295,57 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 const SizedBox(height: 34),
+                const _Label('抓取凭证'),
+                const SizedBox(height: 8),
+                if (!supportsCookieLogin)
+                  Text(
+                    '内置登录仅支持 Android / iOS / macOS / Windows 原生端；Web 与 Linux 端无法使用 WebView 读取登录 Cookie。',
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  )
+                else ...[
+                  Text(
+                    '用于 App 端直连抓取。Cookie 只保存在本机安全存储，不会上传或写入日志。',
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  ),
+                  const SizedBox(height: 4),
+                  _CredentialTile(
+                    platform: CookiePlatform.zhihu,
+                    record: _zhihuRecord,
+                    loading: _credentialsLoading,
+                    unavailable: _credentialsUnavailable,
+                    onLogin: () {
+                      _openLogin(CookiePlatform.zhihu);
+                    },
+                    onClear: () {
+                      _clearCredential(CookiePlatform.zhihu);
+                    },
+                  ),
+                  _CredentialTile(
+                    platform: CookiePlatform.bilibili,
+                    record: _bilibiliRecord,
+                    loading: _credentialsLoading,
+                    unavailable: _credentialsUnavailable,
+                    onLogin: () {
+                      _openLogin(CookiePlatform.bilibili);
+                    },
+                    onClear: () {
+                      _clearCredential(CookiePlatform.bilibili);
+                    },
+                  ),
+                  if (_credentialMessage != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        _credentialMessage!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: _credentialMessageIsError
+                              ? theme.colorScheme.error
+                              : muted,
+                        ),
+                      ),
+                    ),
+                ],
+                const SizedBox(height: 34),
                 const _Label('外观'),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<AppThemeMode>(
@@ -254,6 +385,95 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
   }
+}
+
+class _CredentialTile extends StatelessWidget {
+  const _CredentialTile({
+    required this.platform,
+    required this.record,
+    required this.loading,
+    required this.unavailable,
+    required this.onLogin,
+    required this.onClear,
+  });
+
+  final CookiePlatform platform;
+  final CookieRecord? record;
+  final bool loading;
+  final bool unavailable;
+  final VoidCallback onLogin;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final String status;
+    if (loading) {
+      status = '读取中…';
+    } else if (unavailable) {
+      status = '当前平台安全存储不可用';
+    } else if (record == null) {
+      status = '未保存';
+    } else {
+      final account = record!.account;
+      status =
+          '已保存${account == null ? '' : '（$account）'} · ${_formatSavedAt(record!.savedAt)}';
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${platform.label} Cookie',
+                  style: theme.textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  status,
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: loading || unavailable ? null : onLogin,
+            child: Text(record == null ? '登录获取' : '重新登录'),
+          ),
+          if (record != null && !unavailable)
+            IconButton(
+              tooltip: '清除',
+              onPressed: loading ? null : onClear,
+              icon: const Icon(Icons.delete_outline, size: 18),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+bool _supportsCookieLogin() {
+  if (kIsWeb) return false;
+  return switch (defaultTargetPlatform) {
+    TargetPlatform.android ||
+    TargetPlatform.iOS ||
+    TargetPlatform.macOS ||
+    TargetPlatform.windows => true,
+    _ => false,
+  };
+}
+
+String _formatSavedAt(DateTime time) {
+  final local = time.toLocal();
+  final month = local.month.toString().padLeft(2, '0');
+  final day = local.day.toString().padLeft(2, '0');
+  final hour = local.hour.toString().padLeft(2, '0');
+  final minute = local.minute.toString().padLeft(2, '0');
+  return '${local.year}-$month-$day $hour:$minute';
 }
 
 class _Label extends StatelessWidget {

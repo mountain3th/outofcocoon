@@ -3,7 +3,7 @@ dist/
 .npm-cache/
 .npm-logs/
 .env
-data/
+/data/
 *.log
 .DS_Store
 .tools/
