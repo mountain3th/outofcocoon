@@ -11,3 +11,5 @@ data/
 
 # Per-UID RSSHub cookies (Bilibili etc.)
 config/rsshub.env
+
+*.swp

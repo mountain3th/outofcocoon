@@ -22,7 +22,8 @@ RSSHub（知乎路由） → 每小时采集 → SQLite 去重
 - 失败恢复：SMTP 失败不标记已发送，21:00 自动重试；服务重启后 12h 内补发错过的 19:00。
 - HTTP API + `/healthz`，Docker healthcheck，Home Assistant 可直接读取。
 - 本地预览：`digest --dry-run` 输出 HTML 到 `data/outbox/`，不发信。
-- 订阅管理：在客户端添加 / 启停 / 删除知乎、B站动态和任意 RSS。
+- 订阅管理：在客户端添加 / 启停 / 删除知乎、B站动态和任意 RSS，支持粘贴主页 URL 自动解析。
+- 内容搜索：搜索已采集条目的标题、摘要、正文和作者。
 - 跨平台客户端：Flutter 极简阅读流，支持 Android / iOS / Web / Linux / macOS / Windows。
 - Android 发布：上传密钥签名、AAB/APK 构建脚本、GitHub Actions 发布工作流。
 
@@ -133,8 +134,8 @@ docker compose up -d --force-recreate digest
 首次启动时，`config/feeds.yaml` 会作为初始种子写入 SQLite；之后订阅以 **App 的「设置 → 订阅」** 或 API 为准。
 
 - 想改订阅：打开 App → 设置 → 订阅，添加/停用/删除；添加后会立即抓取一次新订阅
-- 知乎：填主页 URL 最后一段，例如 `xiao-peng-61-47`
-- B站：填空间页 UID，例如 `2`
+- 知乎：粘贴主页 URL 或填 ID，例如 `https://www.zhihu.com/people/xiao-peng-61-47`
+- B站：粘贴主页 URL 或填 UID，例如 `https://space.bilibili.com/293191032`
 - RSS：填完整 feed 地址
 
 `config/feeds.yaml` 仍然可以用于全新部署的初始值：
@@ -188,14 +189,14 @@ Cookie 会过期。`check` 与 `/healthz` 会提示状态；过期后重新导�
 
 ## B站 Cookie（可选）
 
-B站动态路由在无 Cookie 时可能被源站风控，表现为 503 或空内容。RSSHub 使用 **按 UID 命名的变量**：
+B站动态路由在无 Cookie 时可能被源站风控，表现为 503 或空内容。RSSHub 只识别带后缀的 `BILIBILI_COOKIE_<标识>`，不会读取单独的 `BILIBILI_COOKIE`；后缀建议用目标 UID 命名：
 
 ```bash
 cd /home/sam/Desktop/readhub
 cp config/rsshub.env.example config/rsshub.env
 ```
 
-编辑 `config/rsshub.env`，UID 要与订阅里的 UID 一致：
+编辑 `config/rsshub.env`，按订阅的 UID 命名（后缀只是配置项标识，建议与 UID 一致便于管理）：
 
 ```dotenv
 BILIBILI_COOKIE_123456=SESSDATA=...; bili_jct=...; buvid3=...
@@ -254,7 +255,7 @@ rm -f data/readhub.db*
 | DELETE | `/api/v1/subscriptions/:id` | 删除订阅 |
 | GET | `/api/v1/digests/latest` | 最新成功推送的 JSON（含综述、条目） |
 | POST | `/api/v1/digests/run` | 异步触发一次推送；运行中 409，SMTP 未配置 503 |
-| GET | `/api/v1/items?since=ISO&limit=50` | 已采集条目，供传感器/页面使用 |
+| GET | `/api/v1/items?since=ISO&limit=50&q=关键词` | 已采集条目；带 `q` 时按标题/摘要/正文/作者搜索 |
 
 示例：
 

@@ -98,3 +98,40 @@ test('keeps zhihu feed keys compatible and namespaces bilibili', () => {
   assert.equal(feedKeyFor('rss', 'https://example.com/feed.xml', 'rss'), 'rss:https://example.com/feed.xml');
   assert.deepEqual(allowedIncludeTypes('bilibili'), ['video', 'dynamic', 'article']);
 });
+
+test('parses pasted profile URLs and infers the source section', () => {
+  const zhihu = normalizeSubscriptionInput({
+    platform: 'zhihu',
+    name: '派大星皮皮',
+    identifier: 'https://www.zhihu.com/people/xiao-peng-61-47/posts?utm_source=x',
+  });
+  assert.equal(zhihu.identifier, 'xiao-peng-61-47');
+  assert.deepEqual(zhihu.sources, ['posts']);
+
+  const bilibili = normalizeSubscriptionInput({
+    platform: 'bilibili',
+    name: '呼吸菌QAQ',
+    identifier: 'https://space.bilibili.com/293191032/video',
+  });
+  assert.equal(bilibili.identifier, '293191032');
+  assert.deepEqual(bilibili.sources, ['video']);
+
+  assert.throws(
+    () =>
+      normalizeSubscriptionInput({
+        platform: 'zhihu',
+        name: 'x',
+        identifier: 'https://space.bilibili.com/293191032',
+      }),
+    /B站/,
+  );
+  assert.throws(
+    () =>
+      normalizeSubscriptionInput({
+        platform: 'bilibili',
+        name: 'x',
+        identifier: 'https://www.zhihu.com/people/xiao-peng-61-47',
+      }),
+    /知乎/,
+  );
+});

@@ -160,4 +160,28 @@ void main() {
     expect(subscription.identifier, '2');
     expect(subscription.platform, SubscriptionPlatform.bilibili);
   });
+
+  test('searchItems sends q and parses items', () async {
+    final client = MockClient((request) async {
+      expect(request.url.path, '/api/v1/items');
+      expect(request.url.queryParameters['q'], 'DeepSeek');
+      return http.Response(
+        jsonEncode({
+          'items': [
+            {'id': '1', 'title': 'DeepSeek V4 解读', 'type': 'article'},
+          ],
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+    final api = ReadHubApi(
+      baseUrl: 'http://127.0.0.1:8787',
+      token: 'secret',
+      client: client,
+    );
+    final items = await api.searchItems('DeepSeek');
+    expect(items, hasLength(1));
+    expect(items.single.title, 'DeepSeek V4 解读');
+  });
 }

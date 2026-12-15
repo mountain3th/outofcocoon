@@ -6,6 +6,7 @@ import '../data/api_client.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
 import '../widgets/item_tile.dart';
+import 'search_page.dart';
 import 'settings_page.dart';
 
 class HomePage extends StatefulWidget {
@@ -90,6 +91,11 @@ class _HomePageState extends State<HomePage> {
         .push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
   }
 
+  Future<void> _openSearch() async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const SearchPage()));
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -111,6 +117,7 @@ class _HomePageState extends State<HomePage> {
                   _TopBar(
                     loading: _loading,
                     onRefresh: _load,
+                    onSearch: _openSearch,
                     onSettings: _openSettings,
                   ),
                   const SizedBox(height: 44),
@@ -157,11 +164,13 @@ class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.loading,
     required this.onRefresh,
+    required this.onSearch,
     required this.onSettings,
   });
 
   final bool loading;
   final Future<void> Function() onRefresh;
+  final VoidCallback onSearch;
   final VoidCallback onSettings;
 
   @override
@@ -174,6 +183,11 @@ class _TopBar extends StatelessWidget {
               ?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.3),
         ),
         const Spacer(),
+        IconButton(
+          tooltip: '搜索',
+          onPressed: onSearch,
+          icon: const Icon(Icons.search_rounded, size: 20),
+        ),
         IconButton(
           tooltip: '刷新',
           onPressed: loading ? null : () => onRefresh(),

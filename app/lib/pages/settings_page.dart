@@ -241,7 +241,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(height: 44),
                 const _Label('关于'),
                 const SizedBox(height: 8),
-                Text('ReadHub 0.1.2', style: theme.textTheme.bodySmall),
+                Text('ReadHub 0.1.3', style: theme.textTheme.bodySmall),
                 const SizedBox(height: 2),
                 Text(
                   'Token 仅保存在本机，请求通过 Authorization 头发送。',

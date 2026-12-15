@@ -167,13 +167,21 @@ export function createHttpServer(service: ReadHubService, env: Env, log: Logger 
       }
 
       if (url.pathname === '/api/v1/items' && method === 'GET') {
+        const query = url.searchParams.get('q')?.trim() ?? '';
+        if (query.length > 100) {
+          sendJson(res, 400, { error: 'q must be 100 characters or fewer' });
+          return;
+        }
         const since = url.searchParams.get('since');
         if (since && Number.isNaN(new Date(since).getTime())) {
           sendJson(res, 400, { error: 'since must be an ISO date' });
           return;
         }
-        const items = service.listItems(since, parseLimit(url)).map(toApiItem);
-        sendJson(res, 200, { items });
+        const items = (query
+          ? service.searchItems(query, parseLimit(url))
+          : service.listItems(since, parseLimit(url))
+        ).map(toApiItem);
+        sendJson(res, 200, { items, ...(query ? { query } : {}) });
         return;
       }
 

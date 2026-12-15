@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
 import '../data/app_state.dart';
+import '../core/profile_url.dart';
 import '../data/models.dart';
 
 class SubscriptionsPage extends StatefulWidget {
@@ -299,16 +300,32 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
   }
 
   String get _hint => switch (_platform) {
-    SubscriptionPlatform.zhihu => '主页 URL 最后一段，例如 xiao-peng-61-47',
-    SubscriptionPlatform.bilibili => '空间页 UID，例如 2',
+    SubscriptionPlatform.zhihu =>
+      '粘贴主页 URL 或填 ID，例如 https://www.zhihu.com/people/xiao-peng-61-47',
+    SubscriptionPlatform.bilibili =>
+      '粘贴主页 URL 或填 UID，例如 https://space.bilibili.com/293191032',
     SubscriptionPlatform.rss => '完整 feed 地址，例如 https://example.com/feed.xml',
   };
 
   String get _identifierHint => switch (_platform) {
-    SubscriptionPlatform.zhihu => '知乎 ID',
-    SubscriptionPlatform.bilibili => 'B站 UID',
+    SubscriptionPlatform.zhihu => '主页 URL 或知乎 ID',
+    SubscriptionPlatform.bilibili => '主页 URL 或 B站 UID',
     SubscriptionPlatform.rss => 'RSS URL',
   };
+
+  void _detectFromInput(String value) {
+    final match = detectProfileUrl(value);
+    if (match == null) return;
+    final defaultSource = _sources[match.platform]!.first.$1;
+    final nextSource =
+        match.source ?? (match.platform == _platform ? _source : defaultSource);
+    if (match.platform == _platform && nextSource == _source) return;
+    setState(() {
+      _platform = match.platform;
+      _source = nextSource;
+      _error = null;
+    });
+  }
 
   void _changePlatform(SubscriptionPlatform? platform) {
     if (platform == null) return;
@@ -413,6 +430,7 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
                     labelText: _identifierHint,
                     hintText: _hint,
                   ),
+                  onChanged: _detectFromInput,
                 ),
                 if (_platform != SubscriptionPlatform.rss) ...[
                   const SizedBox(height: 20),

@@ -302,3 +302,42 @@ test('creating a subscription with refresh=1 fetches it immediately', async () =
     ctx.close();
   }
 });
+
+test('api searches stored items by title, excerpt and author', async () => {
+  const ctx = await setup();
+  try {
+    ctx.store.upsertItem(
+      {
+        id: '1',
+        canonicalUrl: 'https://www.zhihu.com/p/1',
+        url: 'https://www.zhihu.com/p/1',
+        type: 'article',
+        title: 'DeepSeek V4 解读',
+        author: '派大星皮皮',
+        excerpt: '关于模型能力的讨论',
+        contentText: '正文内容',
+        publishedAt: '2026-11-20T03:00:00.000Z',
+        sourceKey: 'k',
+        sourceName: '派大星皮皮',
+      },
+      '2026-11-20T04:00:00.000Z',
+    );
+    const auth = { Authorization: 'Bearer test-token' };
+    const hit = await fetch(`${ctx.base}/api/v1/items?q=DeepSeek`, { headers: auth });
+    assert.equal(hit.status, 200);
+    const hitBody = (await hit.json()) as { items: Array<{ title: string }>; query: string };
+    assert.equal(hitBody.items.length, 1);
+    assert.equal(hitBody.items[0]?.title, 'DeepSeek V4 解读');
+    assert.equal(hitBody.query, 'DeepSeek');
+
+    const byExcerpt = await fetch(`${ctx.base}/api/v1/items?q=模型能力`, { headers: auth });
+    const excerptBody = (await byExcerpt.json()) as { items: unknown[] };
+    assert.equal(excerptBody.items.length, 1);
+
+    const wildcard = await fetch(`${ctx.base}/api/v1/items?q=%25`, { headers: auth });
+    const wildcardBody = (await wildcard.json()) as { items: unknown[] };
+    assert.equal(wildcardBody.items.length, 0);
+  } finally {
+    ctx.close();
+  }
+});

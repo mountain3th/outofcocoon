@@ -626,6 +626,10 @@ export class ReadHubService {
     return this.deps.store.itemsSince(since, limit);
   }
 
+  searchItems(query: string, limit: number): ReturnType<Store['searchItems']> {
+    return this.deps.store.searchItems(query, limit);
+  }
+
   latestDigestForApi(): Record<string, unknown> | null {    const digest = this.deps.store.latestDigest();
     if (!digest) return null;
     let items: unknown = [];

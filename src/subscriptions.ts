@@ -10,12 +10,82 @@ export type ZhihuSource = (typeof ZHIHU_SOURCES)[number];
 export type BilibiliSource = (typeof BILIBILI_SOURCES)[number];
 export type SubscriptionSource = ZhihuSource | BilibiliSource | 'rss';
 
+
 export class SubscriptionValidationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'SubscriptionValidationError';
   }
 }
+
+export interface ResolvedProfile {
+  identifier: string;
+  inferredSource?: SubscriptionSource;
+}
+
+function parseHttpUrl(value: string): URL | null {
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'http:' || url.protocol === 'https:') return url;
+  } catch {
+    // Not a URL; treated as a raw identifier below.
+  }
+  return null;
+}
+
+export function resolveProfileInput(platform: Platform, raw: string): ResolvedProfile {
+  const url = parseHttpUrl(raw);
+  if (!url) return { identifier: raw };
+
+  const host = url.hostname.toLowerCase();
+  if (platform === 'zhihu') {
+    if (/(^|\.)bilibili\.com$/i.test(host)) {
+      throw new SubscriptionValidationError('这是 B站 主页链接，请先把平台切换为 B站');
+    }
+    if (!/(^|\.)zhihu\.com$/i.test(host)) {
+      throw new SubscriptionValidationError('知乎主页链接应形如 https://www.zhihu.com/people/<id>');
+    }
+    const match = url.pathname.match(/^\/people\/([^/]+)(?:\/(.*))?$/);
+    if (!match) {
+      throw new SubscriptionValidationError('知乎主页链接应形如 https://www.zhihu.com/people/<id>');
+    }
+    let id: string;
+    try {
+      id = decodeURIComponent(match[1] ?? '');
+    } catch {
+      throw new SubscriptionValidationError('知乎主页链接中的 ID 无法识别');
+    }
+    const section = (match[2] ?? '').split('/')[0];
+    const inferredSource =
+      section === 'answers'
+        ? 'answers'
+        : section === 'posts'
+          ? 'posts'
+          : section === 'pins'
+            ? 'pins'
+            : undefined;
+    return { identifier: id, inferredSource };
+  }
+
+  if (platform === 'bilibili') {
+    if (/(^|\.)zhihu\.com$/i.test(host)) {
+      throw new SubscriptionValidationError('这是知乎主页链接，请先把平台切换为知乎');
+    }
+    let match = url.pathname.match(/^\/(\d+)(?:\/(.*))?$/);
+    if (!match && /(^|\.)bilibili\.com$/i.test(host)) {
+      match = url.pathname.match(/^\/space\/(\d+)(?:\/(.*))?$/);
+    }
+    if (!match || !/(^|\.)(bilibili\.com)$/i.test(host)) {
+      throw new SubscriptionValidationError('B站主页链接应形如 https://space.bilibili.com/<uid>');
+    }
+    const tail = match[2] ?? '';
+    const inferredSource = /video/i.test(tail) ? 'video' : /article|read/i.test(tail) ? 'article' : undefined;
+    return { identifier: match[1] ?? '', inferredSource };
+  }
+
+  return { identifier: raw };
+}
+
 
 export interface Subscription {
   id: string;
@@ -122,17 +192,20 @@ export function normalizeSubscriptionInput(raw: unknown): SubscriptionInput {
   const { platform } = parsed;
   const allowed = new Set<string>(allowedSources(platform));
 
-  if (platform === 'zhihu' && !/^[A-Za-z0-9_-]+$/.test(parsed.identifier)) {
-    throw new SubscriptionValidationError('知乎 ID 只能包含字母、数字、下划线和短横线');
-  }
-  if (platform === 'bilibili' && !/^\d+$/.test(parsed.identifier)) {
-    throw new SubscriptionValidationError('B站 UID 必须是数字');
-  }
   if (platform === 'rss' && !validateUrl(parsed.identifier)) {
     throw new SubscriptionValidationError('RSS 地址必须是完整的 http(s) URL');
   }
 
-  const sources = [...new Set(parsed.sources ?? defaultSources(platform))];
+  const resolved = resolveProfileInput(platform, parsed.identifier);
+  if (platform === 'zhihu' && !/^[A-Za-z0-9_-]+$/.test(resolved.identifier)) {
+    throw new SubscriptionValidationError('知乎 ID 只能包含字母、数字、下划线和短横线');
+  }
+  if (platform === 'bilibili' && !/^\d+$/.test(resolved.identifier)) {
+    throw new SubscriptionValidationError('B站 UID 必须是数字');
+  }
+  const fallbackSources =
+    resolved.inferredSource !== undefined ? [resolved.inferredSource] : defaultSources(platform);
+  const sources = [...new Set(parsed.sources ?? fallbackSources)];
   for (const source of sources) {
     if (!allowed.has(source)) {
       throw new SubscriptionValidationError(`${platformLabel(platform)} 不支持来源 ${source}`);
@@ -150,7 +223,7 @@ export function normalizeSubscriptionInput(raw: unknown): SubscriptionInput {
   return {
     platform,
     name: parsed.name,
-    identifier: parsed.identifier,
+    identifier: resolved.identifier,
     sources: sources as SubscriptionSource[],
     includeTypes,
     enabled: parsed.enabled,

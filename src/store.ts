@@ -262,6 +262,26 @@ export class Store {
     }
   }
 
+  searchItems(query: string, limit: number): StoredItem[] {
+    const raw = query.trim();
+    if (!raw) return [];
+    const escaped = raw.replace(/[\\%_]/g, '\\$&');
+    const pattern = `%${escaped}%`;
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM items
+         WHERE title LIKE ? ESCAPE '\\'
+            OR excerpt LIKE ? ESCAPE '\\'
+            OR content_text LIKE ? ESCAPE '\\'
+            OR author LIKE ? ESCAPE '\\'
+            OR source_name LIKE ? ESCAPE '\\'
+         ORDER BY COALESCE(published_at, first_seen_at) DESC, first_seen_at DESC
+         LIMIT ?`,
+      )
+      .all(pattern, pattern, pattern, pattern, pattern, limit) as unknown as ItemRow[];
+    return rows.map(toItem);
+  }
+
   itemsSince(sinceIso: string | null, limit: number): StoredItem[] {
     const rows = sinceIso
       ? (this.db
