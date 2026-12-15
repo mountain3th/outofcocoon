@@ -328,7 +328,7 @@ npm run cli -- digest --dry-run --no-llm
 ## 已知限制
 
 - 知乎反爬与 Cookie 有效期是外部风险；失败时会记录并在邮件页脚提示，不会伪造成功。
-- 目前 Digest 只针对知乎作者动态 + 任意 RSS；没有 Web 阅读界面。
+- Digest 支持知乎、B站和任意 RSS；没有传统 Web 管理后台，订阅管理在 Flutter 客户端里。
 - SQLite 单实例，适合个人规模；多实例部署需要换成 Postgres/外部队列。
 - LLM 综述是导读，可能有概括偏差；原文链接始终保留。
 
