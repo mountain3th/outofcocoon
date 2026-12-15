@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/api_client.dart';
 import '../data/app_state.dart';
 import '../data/settings.dart';
+import 'subscriptions_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -103,6 +104,12 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> _openSubscriptions() async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const SubscriptionsPage()));
+  }
+
   void _setMessage(String message, {bool isError = false}) {
     if (!mounted) return;
     setState(() {
@@ -197,7 +204,17 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                 ],
-                const SizedBox(height: 44),
+                const SizedBox(height: 34),
+                const _Label('订阅'),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: _openSubscriptions,
+                    child: const Text('管理知乎 / B站 / RSS 订阅'),
+                  ),
+                ),
+                const SizedBox(height: 34),
                 const _Label('外观'),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<AppThemeMode>(
@@ -224,7 +241,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(height: 44),
                 const _Label('关于'),
                 const SizedBox(height: 8),
-                Text('ReadHub 0.1.0', style: theme.textTheme.bodySmall),
+                Text('ReadHub 0.1.1', style: theme.textTheme.bodySmall),
                 const SizedBox(height: 2),
                 Text(
                   'Token 仅保存在本机，请求通过 Authorization 头发送。',

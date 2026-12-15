@@ -35,6 +35,8 @@ const TYPE_META: Record<ItemType, { label: string; color: string; background: st
   article: { label: '文章', color: '#6d28d9', background: '#ede9fe' },
   pin: { label: '想法', color: '#047857', background: '#d1fae5' },
   question: { label: '提问', color: '#b45309', background: '#fef3c7' },
+  video: { label: '视频', color: '#0f766e', background: '#ccfbf1' },
+  dynamic: { label: '动态', color: '#0369a1', background: '#e0f2fe' },
   other: { label: '链接', color: '#475569', background: '#e2e8f0' },
 };
 

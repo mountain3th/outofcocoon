@@ -174,3 +174,67 @@ test('cors preflight is answered without a token', async () => {
     ctx.close();
   }
 });
+
+test('api manages subscriptions', async () => {
+  const ctx = await setup();
+  const auth = { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' };
+  try {
+    const initial = await fetch(`${ctx.base}/api/v1/subscriptions`, { headers: auth });
+    assert.equal(initial.status, 200);
+    const initialBody = (await initial.json()) as { subscriptions: Array<{ name: string }> };
+    assert.equal(initialBody.subscriptions.length, 1);
+    assert.equal(initialBody.subscriptions[0]?.name, '派大星皮皮');
+
+    const create = await fetch(`${ctx.base}/api/v1/subscriptions`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({
+        platform: 'bilibili',
+        name: '碧诗',
+        identifier: '2',
+        sources: ['dynamic'],
+      }),
+    });
+    assert.equal(create.status, 201);
+    const created = (await create.json()) as {
+      subscription: { id: string; platform: string; name: string; sources: string[] };
+    };
+    assert.equal(created.subscription.platform, 'bilibili');
+    assert.deepEqual(created.subscription.sources, ['dynamic']);
+
+    const duplicate = await fetch(`${ctx.base}/api/v1/subscriptions`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ platform: 'bilibili', name: '重复', identifier: '2' }),
+    });
+    assert.equal(duplicate.status, 409);
+
+    const invalid = await fetch(`${ctx.base}/api/v1/subscriptions`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ platform: 'bilibili', name: '错误', identifier: 'not-a-uid' }),
+    });
+    assert.equal(invalid.status, 400);
+
+    const id = encodeURIComponent(created.subscription.id);
+    const patch = await fetch(`${ctx.base}/api/v1/subscriptions/${id}`, {
+      method: 'PATCH',
+      headers: auth,
+      body: JSON.stringify({ enabled: false }),
+    });
+    assert.equal(patch.status, 200);
+    const patched = (await patch.json()) as { subscription: { enabled: boolean } };
+    assert.equal(patched.subscription.enabled, false);
+
+    const remove = await fetch(`${ctx.base}/api/v1/subscriptions/${id}`, {
+      method: 'DELETE',
+      headers: auth,
+    });
+    assert.equal(remove.status, 200);
+    const after = await fetch(`${ctx.base}/api/v1/subscriptions`, { headers: auth });
+    const afterBody = (await after.json()) as { subscriptions: unknown[] };
+    assert.equal(afterBody.subscriptions.length, 1);
+  } finally {
+    ctx.close();
+  }
+});

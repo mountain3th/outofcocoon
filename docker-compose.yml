@@ -11,6 +11,10 @@ services:
       CACHE_TYPE: redis
       REDIS_URL: redis://redis:6379/
       ZHIHU_COOKIES: ${ZHIHU_COOKIES:-}
+    env_file:
+      # Optional per-UID Bilibili cookies: BILIBILI_COOKIE_<uid>=...
+      - path: ./config/rsshub.env
+        required: false
     shm_size: "1gb"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:1200/healthz"]

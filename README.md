@@ -1,6 +1,6 @@
 # ReadHub
 
-私人信息域：用自托管 [RSSHub](https://github.com/DIYgod/RSSHub) 订阅知乎作者更新，每天 19:00 生成一段 LLM 中文综述 + 原文列表，通过网易邮箱（163 / 126）推送到你的收件箱。预留 HTTP API，后续可接 Home Assistant。
+私人信息域：用自托管 [RSSHub](https://github.com/DIYgod/RSSHub) 订阅知乎作者、B站 UP 与任意 RSS，每天 19:00 生成一段 LLM 中文综述 + 原文列表，通过网易邮箱（163 / 126）推送到你的收件箱。预留 HTTP API，后续可接 Home Assistant。
 
 ```
 RSSHub（知乎路由） → 每小时采集 → SQLite 去重
@@ -13,6 +13,7 @@ RSSHub（知乎路由） → 每小时采集 → SQLite 去重
 ## 已实现
 
 - 知乎作者动态订阅：`zhihu/people/activities`，支持 `answers` / `posts` / `pins` 兜底来源。
+- B站动态订阅：`bilibili/user/dynamic`，并支持视频 / 图文来源。
 - 采集与推送解耦：每小时采集，19:00 推送，避免单次 feed 条数有限导致漏内容。
 - 按 canonical URL 去重：同一篇回答/文章从多个来源出现只保留一条。
 - 首次运行基线：只推送最近 24h，旧内容标记 `baseline`，不会一次灌满邮箱。
@@ -21,6 +22,7 @@ RSSHub（知乎路由） → 每小时采集 → SQLite 去重
 - 失败恢复：SMTP 失败不标记已发送，21:00 自动重试；服务重启后 12h 内补发错过的 19:00。
 - HTTP API + `/healthz`，Docker healthcheck，Home Assistant 可直接读取。
 - 本地预览：`digest --dry-run` 输出 HTML 到 `data/outbox/`，不发信。
+- 订阅管理：在客户端添加 / 启停 / 删除知乎、B站动态和任意 RSS。
 - 跨平台客户端：Flutter 极简阅读流，支持 Android / iOS / Web / Linux / macOS / Windows。
 - Android 发布：上传密钥签名、AAB/APK 构建脚本、GitHub Actions 发布工作流。
 
@@ -120,15 +122,22 @@ docker compose exec digest node dist/cli.js digest
 - 每天 19:00 推送：`digestCron: "0 19 * * *"`
 - 21:00 失败重试：`digestRetryCron: "0 21 * * *"`
 
-时区为 `Asia/Shanghai`。修改 `config/feeds.yaml` 后执行 `docker compose restart digest` 生效；修改 `.env` 后需要重新创建容器才能读到新环境变量：
+时区为 `Asia/Shanghai`。采集/推送时间、回溯窗口、单封条数等全局参数仍由 `config/feeds.yaml` 控制，修改后执行 `docker compose restart digest` 生效；修改 `.env` 后需要重新创建容器才能读到新环境变量：
 
 ```bash
 docker compose up -d --force-recreate digest
 ```
 
-## 配置作者
+## 配置作者与订阅
 
-编辑 `config/feeds.yaml`：
+首次启动时，`config/feeds.yaml` 会作为初始种子写入 SQLite；之后订阅以 **App 的「设置 → 订阅」** 或 API 为准。
+
+- 想改订阅：打开 App → 设置 → 订阅，添加/停用/删除
+- 知乎：填主页 URL 最后一段，例如 `xiao-peng-61-47`
+- B站：填空间页 UID，例如 `2`
+- RSS：填完整 feed 地址
+
+`config/feeds.yaml` 仍然可以用于全新部署的初始值：
 
 ```yaml
 authors:
@@ -146,6 +155,7 @@ authors:
 
 - `activities` 覆盖回答、文章、想法、提问等，推荐作为主来源。
 - `includeTypes` 用来过滤「关注了问题」「收藏了」等非创作动态。想全收就加上 `question` / `other`。
+- B站动态不在 YAML 里配置，直接在 App 订阅页添加 UID；默认来源是 `dynamic`，也可以选视频/图文。
 - 也可以接任意 RSS：
 
 ```yaml
@@ -154,11 +164,7 @@ extraFeeds:
     url: https://example.com/feed.xml
 ```
 
-修改后重启：
-
-```bash
-docker compose restart digest
-```
+以上 `authors` / `extraFeeds` 只在首次部署时导入；已有部署请用 App 的订阅管理，不要再改 YAML 期待生效。
 
 ## 知乎 Cookie（可选，推荐）
 
@@ -179,6 +185,29 @@ curl -s http://127.0.0.1:1200/api/zhihu/check-cookie
 ```
 
 Cookie 会过期。`check` 与 `/healthz` 会提示状态；过期后重新导出并重复第 4 步。
+
+## B站 Cookie（可选）
+
+B站动态路由在无 Cookie 时可能被源站风控，表现为 503 或空内容。RSSHub 使用 **按 UID 命名的变量**：
+
+```bash
+cd /home/sam/Desktop/readhub
+cp config/rsshub.env.example config/rsshub.env
+```
+
+编辑 `config/rsshub.env`，UID 要与订阅里的 UID 一致：
+
+```dotenv
+BILIBILI_COOKIE_123456=SESSDATA=...; bili_jct=...; buvid3=...
+```
+
+然后重建 RSSHub 读取新变量：
+
+```bash
+docker compose up -d --force-recreate rsshub
+```
+
+`config/rsshub.env` 已被 gitignore，不会进仓库。
 
 ## 常用命令
 
@@ -218,6 +247,10 @@ rm -f data/readhub.db*
 |---|---|---|
 | GET | `/healthz` | 容器健康、最近采集/推送、待发数、feed 错误 |
 | GET | `/api/v1/overview?limit=50` | 客户端聚合接口：状态、订阅、最新日报与条目 |
+| GET | `/api/v1/subscriptions` | 当前订阅列表 |
+| POST | `/api/v1/subscriptions` | 添加订阅（知乎 / B站 / RSS） |
+| PATCH | `/api/v1/subscriptions/:id` | 启用 / 停用订阅 |
+| DELETE | `/api/v1/subscriptions/:id` | 删除订阅 |
 | GET | `/api/v1/digests/latest` | 最新成功推送的 JSON（含综述、条目） |
 | POST | `/api/v1/digests/run` | 异步触发一次推送；运行中 409，SMTP 未配置 503 |
 | GET | `/api/v1/items?since=ISO&limit=50` | 已采集条目，供传感器/页面使用 |
@@ -241,7 +274,18 @@ flutter run -d chrome --web-port 5173
 
 打开后在「设置」里填服务地址和 `.env` 中的 `API_TOKEN`。手机访问需要把 `8787` 暴露到局域网或通过 Tailscale 连接；详细说明、构建方式和平台支持见 [app/README.md](app/README.md)。
 
-API 已为 Web 客户端开启 CORS，但所有 `/api/` 读取仍要求 Bearer Token。
+API 已为 Web 客户端开启 CORS，但所有 `/api/` 读取与写入仍要求 Bearer Token。
+
+添加 B站动态示例：
+
+```bash
+curl -X POST http://127.0.0.1:8787/api/v1/subscriptions \
+  -H "Authorization: Bearer $API_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"platform":"bilibili","name":"某UP","identifier":"123456","sources":["dynamic"]}'
+```
+
+首次启动会把 `feeds.yaml` 里的作者和 RSS 导入 SQLite；导入完成后修改 YAML 不会覆盖已有订阅。
 
 Home Assistant 接入示例见 [docs/home-assistant.md](docs/home-assistant.md)。
 
@@ -250,6 +294,7 @@ Home Assistant 接入示例见 [docs/home-assistant.md](docs/home-assistant.md)�
 | 现象 | 处理 |
 |---|---|
 | `readhub-rsshub` unhealthy | `docker compose logs rsshub`；确认 Redis healthy；`curl 127.0.0.1:1200/healthz` |
+| B站动态 503 / 空内容 | 在 `config/rsshub.env` 配置 `BILIBILI_COOKIE_<UID>`（动态需要整段 Cookie），重启 `rsshub`；RSSHub 偶发 503 会自动重试 |
 | feed 返回 403 / Cloudflare 页面 | 配置或更新 `ZHIHU_COOKIES`，`docker compose up -d --force-recreate rsshub`；仍失败可尝试完整 Cookie 串，或改用 `/answers` + `/posts` + `/pins` 组合 |
 | `NotFoundError: route does not exist` | RSSHub 版本与路由不匹配；更新镜像 `docker compose pull rsshub` 后重建 |
 | Cookie 检查 `{"code":-1}` | 未配置/已过期；重新导出 `d_c0`、`__zse_ck` |
@@ -292,7 +337,7 @@ npm run cli -- digest --dry-run --no-llm
 ```
 src/            config / db / rsshub / normalize / llm / render / mailer / service / scheduler / server
 app/            Flutter 跨平台客户端（阅读流 / 设置 / 日报摘要 / Android 发布）
-config/         feeds.yaml（作者、时间、条数）
+config/         feeds.yaml（初始订阅种子、时间、条数）
 test/           单元与集成测试 + RSS fixture
 data/           SQLite 与 outbox（运行时生成，gitignore）
 docs/           Home Assistant 接入示例

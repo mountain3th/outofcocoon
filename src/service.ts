@@ -6,6 +6,7 @@ import {
   type AppConfig,
   type Env,
   type ItemType,
+  type SourceKind,
 } from './config.js';
 import { formatDateLabel, formatDateTime, truncate } from './html.js';
 import { summarizeItems, type LlmItem } from './llm.js';
@@ -13,8 +14,15 @@ import { logger as defaultLogger, type Logger } from './logger.js';
 import type { Mailer } from './mailer.js';
 import { normalizeFeedItem } from './normalize.js';
 import { renderHtml, renderSubject, renderText, type DigestItemView, type DigestView } from './render.js';
-import { buildFeedUrl, checkRsshub, checkZhihuCookie, fetchFeed } from './rsshub.js';
+import { buildBilibiliFeedUrl, buildFeedUrl, checkRsshub, checkZhihuCookie, fetchFeed } from './rsshub.js';
 import type { Store } from './store.js';
+import {
+  feedKeyFor,
+  normalizeSubscriptionInput,
+  type BilibiliSource,
+  type Subscription,
+  type SubscriptionInput,
+} from './subscriptions.js';
 
 export interface FeedTarget {
   key: string;
@@ -88,35 +96,66 @@ export interface ServiceDeps {
   log?: Logger;
 }
 
-export function buildFeedTargets(config: AppConfig, env: Env): FeedTarget[] {
+export function buildSubscriptionTargets(subscriptions: Subscription[], env: Env): FeedTarget[] {
   const targets: FeedTarget[] = [];
   const seenUrls = new Set<string>();
-  for (const author of config.authors) {
-    if (!author.enabled) continue;
-    for (const source of author.sources) {
-      const url = buildFeedUrl(env.rsshubBaseUrl, author.zhihuId, source);
+  for (const subscription of subscriptions) {
+    if (!subscription.enabled) continue;
+    for (const source of subscription.sources) {
+      const url =
+        subscription.platform === 'rss'
+          ? subscription.identifier
+          : subscription.platform === 'bilibili'
+            ? buildBilibiliFeedUrl(env.rsshubBaseUrl, subscription.identifier, source as BilibiliSource)
+            : buildFeedUrl(env.rsshubBaseUrl, subscription.identifier, source as SourceKind);
       if (seenUrls.has(url)) continue;
       seenUrls.add(url);
       targets.push({
-        key: `${author.zhihuId}:${source}`,
-        name: author.name,
+        key: feedKeyFor(subscription.platform, subscription.identifier, source),
+        name: subscription.name,
         url,
-        includeTypes: author.includeTypes,
+        includeTypes: subscription.includeTypes.length > 0 ? subscription.includeTypes : undefined,
       });
     }
   }
-  config.extraFeeds.forEach((feed, index) => {
-    if (seenUrls.has(feed.url)) return;
-    seenUrls.add(feed.url);
-    targets.push({ key: `extra:${index}`, name: feed.name, url: feed.url });
-  });
   return targets;
+}
+
+export function seedSubscriptionsFromConfig(
+  store: Store,
+  config: AppConfig,
+): { seeded: boolean; count: number } {
+  if (store.getSetting('subscriptions_seeded') === '1') return { seeded: false, count: 0 };
+  const inputs: SubscriptionInput[] = [];
+  for (const author of config.authors) {
+    inputs.push({
+      platform: 'zhihu',
+      name: author.name,
+      identifier: author.zhihuId,
+      sources: author.sources,
+      includeTypes: author.includeTypes,
+      enabled: author.enabled,
+    });
+  }
+  for (const feed of config.extraFeeds) {
+    inputs.push({
+      platform: 'rss',
+      name: feed.name,
+      identifier: feed.url,
+      sources: ['rss'],
+      includeTypes: [],
+      enabled: true,
+    });
+  }
+  const count = store.seedSubscriptions(inputs);
+  store.setSetting('subscriptions_seeded', '1');
+  return { seeded: true, count };
 }
 
 export class ReadHubService {
   private readonly log: Logger;
-  private readonly targets: FeedTarget[];
-  private readonly feedNames: Map<string, string>;
+  private targets: FeedTarget[];
+  private feedNames: Map<string, string>;
   private readonly now: () => Date;
   private lastIngestAt: string | null = null;
   private ingestRunning = false;
@@ -125,8 +164,53 @@ export class ReadHubService {
   constructor(private readonly deps: ServiceDeps) {
     this.log = deps.log ?? defaultLogger;
     this.now = deps.now ?? (() => new Date());
-    this.targets = buildFeedTargets(deps.config, deps.env);
+    const seeded = seedSubscriptionsFromConfig(this.deps.store, this.deps.config);
+    if (seeded.seeded) {
+      this.log.info('seeded subscriptions from config', { count: seeded.count });
+    }
+    this.targets = buildSubscriptionTargets(this.deps.store.listSubscriptions(), this.deps.env);
     this.feedNames = new Map(this.targets.map((target) => [target.key, target.name]));
+  }
+
+  private reloadSubscriptions(): void {
+    this.targets = buildSubscriptionTargets(this.deps.store.listSubscriptions(), this.deps.env);
+    this.feedNames = new Map(this.targets.map((target) => [target.key, target.name]));
+  }
+
+  listSubscriptions(): Subscription[] {
+    return this.deps.store.listSubscriptions();
+  }
+
+  addSubscription(raw: unknown): Subscription {
+    const input = normalizeSubscriptionInput(raw);
+    const created = this.deps.store.createSubscription(input);
+    this.reloadSubscriptions();
+    this.log.info('subscription added', {
+      id: created.id,
+      platform: created.platform,
+      identifier: created.identifier,
+    });
+    return created;
+  }
+
+  setSubscriptionEnabled(id: string, enabled: boolean): Subscription | null {
+    const updated = this.deps.store.updateSubscription(id, { enabled });
+    if (updated) this.reloadSubscriptions();
+    return updated;
+  }
+
+  removeSubscription(id: string): boolean {
+    const current = this.deps.store.getSubscription(id);
+    if (!current) return false;
+    const removed = this.deps.store.deleteSubscription(id);
+    if (!removed) return false;
+    const keys = current.sources.map((source) =>
+      feedKeyFor(current.platform, current.identifier, source),
+    );
+    this.deps.store.deleteItemsBySourceKeys(keys);
+    this.deps.store.deleteFeedStates(keys);
+    this.reloadSubscriptions();
+    return true;
   }
 
   get isDigestRunning(): boolean {
@@ -512,7 +596,7 @@ export class ReadHubService {
       lastDigestAt: this.deps.store.lastSuccessfulDigestAt(),
       pending: this.deps.store.countPending(),
       digestRunning: this.digestRunning,
-      feeds: this.deps.store.feedStates().map((state) => ({
+      feeds: this.deps.store.feedStates().filter((state) => this.feedNames.has(state.feedKey)).map((state) => ({
         key: state.feedKey,
         name: this.feedNames.get(state.feedKey) ?? state.feedKey,
         lastError: state.lastError,

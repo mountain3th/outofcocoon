@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ItemType } from './config.js';
 import type { NormalizedItem } from './normalize.js';
+import type { Platform, Subscription, SubscriptionInput, SubscriptionSource } from './subscriptions.js';
 
 export type DigestStatus = 'running' | 'sent' | 'skipped' | 'failed';
 
@@ -69,6 +70,18 @@ interface FeedRow {
   item_count: number;
 }
 
+interface SubscriptionRow {
+  id: string;
+  platform: string;
+  name: string;
+  identifier: string;
+  sources: string;
+  include_types: string;
+  enabled: number;
+  created_at: string;
+  updated_at: string;
+}
+
 interface DigestRow {
   id: string;
   started_at: string;
@@ -108,6 +121,20 @@ function toFeed(row: FeedRow): FeedState {
     lastSuccessAt: row.last_success_at,
     lastError: row.last_error,
     itemCount: row.item_count,
+  };
+}
+
+function toSubscription(row: SubscriptionRow): Subscription {
+  return {
+    id: row.id,
+    platform: row.platform as Platform,
+    name: row.name,
+    identifier: row.identifier,
+    sources: row.sources.split(',').filter(Boolean) as SubscriptionSource[],
+    includeTypes: row.include_types.split(',').filter(Boolean) as ItemType[],
+    enabled: row.enabled === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -348,6 +375,126 @@ export class Store {
   feedStates(): FeedState[] {
     const rows = this.db.prepare('SELECT * FROM feed_state ORDER BY feed_key').all() as unknown as FeedRow[];
     return rows.map(toFeed);
+  }
+
+  countSubscriptions(): number {
+    const row = this.db.prepare('SELECT COUNT(*) AS count FROM subscriptions').get() as
+      | { count: number }
+      | undefined;
+    return row?.count ?? 0;
+  }
+
+  listSubscriptions(): Subscription[] {
+    const rows = this.db
+      .prepare('SELECT * FROM subscriptions ORDER BY platform, name, identifier')
+      .all() as unknown as SubscriptionRow[];
+    return rows.map(toSubscription);
+  }
+
+  getSubscription(id: string): Subscription | null {
+    const row = this.db.prepare('SELECT * FROM subscriptions WHERE id = ?').get(id) as
+      | SubscriptionRow
+      | undefined;
+    return row ? toSubscription(row) : null;
+  }
+
+  createSubscription(input: SubscriptionInput, id = randomUUID()): Subscription {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO subscriptions
+           (id, platform, name, identifier, sources, include_types, enabled, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        input.platform,
+        input.name,
+        input.identifier,
+        input.sources.join(','),
+        input.includeTypes.join(','),
+        input.enabled ? 1 : 0,
+        now,
+        now,
+      );
+    const created = this.getSubscription(id);
+    if (!created) throw new Error('failed to create subscription');
+    return created;
+  }
+
+  seedSubscriptions(inputs: SubscriptionInput[]): number {
+    if (inputs.length === 0) return 0;
+    const now = new Date().toISOString();
+    const statement = this.db.prepare(
+      `INSERT OR IGNORE INTO subscriptions
+         (id, platform, name, identifier, sources, include_types, enabled, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    this.db.exec('BEGIN');
+    try {
+      let inserted = 0;
+      for (const input of inputs) {
+        const result = statement.run(
+          randomUUID(),
+          input.platform,
+          input.name,
+          input.identifier,
+          input.sources.join(','),
+          input.includeTypes.join(','),
+          input.enabled ? 1 : 0,
+          now,
+          now,
+        );
+        inserted += Number(result.changes);
+      }
+      this.db.exec('COMMIT');
+      return inserted;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  updateSubscription(
+    id: string,
+    patch: { name?: string; includeTypes?: ItemType[]; enabled?: boolean },
+  ): Subscription | null {
+    const current = this.getSubscription(id);
+    if (!current) return null;
+    const next = {
+      name: patch.name ?? current.name,
+      includeTypes: patch.includeTypes ?? current.includeTypes,
+      enabled: patch.enabled ?? current.enabled,
+    };
+    this.db
+      .prepare(
+        `UPDATE subscriptions SET name = ?, include_types = ?, enabled = ?, updated_at = ? WHERE id = ?`,
+      )
+      .run(next.name, next.includeTypes.join(','), next.enabled ? 1 : 0, new Date().toISOString(), id);
+    return this.getSubscription(id);
+  }
+
+  deleteSubscription(id: string): boolean {
+    const result = this.db.prepare('DELETE FROM subscriptions WHERE id = ?').run(id);
+    return Number(result.changes) > 0;
+  }
+
+  deleteItemsBySourceKeys(keys: string[]): number {
+    if (keys.length === 0) return 0;
+    const placeholders = keys.map(() => '?').join(',');
+    const result = this.db
+      .prepare(`DELETE FROM items WHERE source_key IN (${placeholders})`)
+      .run(...keys);
+    return Number(result.changes);
+  }
+
+  deleteFeedStates(keys: string[]): number {
+    if (keys.length === 0) return 0;
+    const placeholders = keys.map(() => '?').join(',');
+    const result = this.db
+      .prepare(`DELETE FROM feed_state WHERE feed_key IN (${placeholders})`)
+      .run(...keys);
+    return Number(result.changes);
   }
 
   getSetting(key: string): string | null {

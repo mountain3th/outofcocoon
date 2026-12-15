@@ -243,6 +243,14 @@ test('service baselines old items for a newly added feed', async () => {
     assert.equal((await first.runDigest({ noLlm: true })).status, 'sent');
     assert.equal(store.countPending(), 0);
 
+    store.createSubscription({
+      platform: 'zhihu',
+      name: '新作者',
+      identifier: 'new-author',
+      sources: ['activities'],
+      includeTypes: ['answer', 'article', 'pin'],
+      enabled: true,
+    });
     const second = new ReadHubService({
       env,
       config: parseAppConfig({ authors: [baseAuthor, { name: '新作者', zhihuId: 'new-author' }] }),

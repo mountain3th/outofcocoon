@@ -2,6 +2,8 @@ import { timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Env } from './config.js';
 import { logger as defaultLogger, type Logger } from './logger.js';
+import { ZodError } from 'zod';
+import { SubscriptionValidationError } from './subscriptions.js';
 import type { ReadHubService } from './service.js';
 import type { StoredItem } from './store.js';
 
@@ -9,7 +11,7 @@ import type { StoredItem } from './store.js';
 // headers. Reads still require the bearer token; no cookies or credentials are used.
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type',
   'Access-Control-Max-Age': '86400',
 };
@@ -44,6 +46,30 @@ function toApiItem(item: StoredItem): Record<string, unknown> {
 function parseLimit(url: URL): number {
   const rawLimit = Number(url.searchParams.get('limit') ?? '50');
   return Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, Math.floor(rawLimit))) : 50;
+}
+
+class BadRequestError extends Error {
+  constructor(message: string, readonly status = 400) {
+    super(message);
+    this.name = 'BadRequestError';
+  }
+}
+
+async function readJsonBody(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buffer.length;
+    if (size > 64 * 1024) throw new BadRequestError('request body is too large', 413);
+    chunks.push(buffer);
+  }
+  if (chunks.length === 0) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new BadRequestError('request body must be valid JSON');
+  }
 }
 
 function bearerMatches(req: IncomingMessage, token: string): boolean {
@@ -151,10 +177,50 @@ export function createHttpServer(service: ReadHubService, env: Env, log: Logger 
         return;
       }
 
+      if (url.pathname === '/api/v1/subscriptions' && method === 'GET') {
+        sendJson(res, 200, { subscriptions: service.listSubscriptions() });
+        return;
+      }
+
+      if (url.pathname === '/api/v1/subscriptions' && method === 'POST') {
+        const subscription = service.addSubscription(await readJsonBody(req));
+        sendJson(res, 201, { subscription });
+        return;
+      }
+
+      const subscriptionMatch = url.pathname.match(/^\/api\/v1\/subscriptions\/([^/]+)$/);
+      if (subscriptionMatch && method === 'PATCH') {
+        const body = await readJsonBody(req);
+        if (!body || typeof body !== 'object' || typeof (body as { enabled?: unknown }).enabled !== 'boolean') {
+          throw new BadRequestError('enabled must be a boolean');
+        }
+        const subscription = service.setSubscriptionEnabled(
+          decodeURIComponent(subscriptionMatch[1] ?? ''),
+          (body as { enabled: boolean }).enabled,
+        );
+        if (!subscription) {
+          sendJson(res, 404, { error: 'subscription not found' });
+          return;
+        }
+        sendJson(res, 200, { subscription });
+        return;
+      }
+
+      if (subscriptionMatch && method === 'DELETE') {
+        const removed = service.removeSubscription(decodeURIComponent(subscriptionMatch[1] ?? ''));
+        if (!removed) {
+          sendJson(res, 404, { error: 'subscription not found' });
+          return;
+        }
+        sendJson(res, 200, { deleted: true });
+        return;
+      }
+
       if (
         url.pathname.startsWith('/api/v1/digests') ||
         url.pathname.startsWith('/api/v1/items') ||
-        url.pathname.startsWith('/api/v1/overview')
+        url.pathname.startsWith('/api/v1/overview') ||
+        url.pathname.startsWith('/api/v1/subscriptions')
       ) {
         sendJson(res, 405, { error: 'method not allowed' });
         return;
@@ -162,6 +228,24 @@ export function createHttpServer(service: ReadHubService, env: Env, log: Logger 
 
       sendJson(res, 404, { error: 'not found' });
     } catch (error) {
+      if (error instanceof BadRequestError) {
+        sendJson(res, error.status, { error: error.message });
+        return;
+      }
+      if (error instanceof ZodError) {
+        const message = error.issues[0]?.message ?? 'invalid request';
+        sendJson(res, 400, { error: message });
+        return;
+      }
+      if (error instanceof SubscriptionValidationError) {
+        sendJson(res, 400, { error: error.message });
+        return;
+      }
+      const message = (error as Error).message;
+      if (message.includes('UNIQUE constraint failed')) {
+        sendJson(res, 409, { error: '订阅已存在' });
+        return;
+      }
       log.error('http handler failed', { path: url.pathname, error });
       if (!res.headersSent) sendJson(res, 500, { error: 'internal error' });
     }

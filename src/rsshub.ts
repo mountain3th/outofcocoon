@@ -1,5 +1,6 @@
 import Parser from 'rss-parser';
 import type { SourceKind } from './config.js';
+import type { BilibiliSource } from './subscriptions.js';
 import type { FeedItemInput } from './normalize.js';
 import { withRetry } from './retry.js';
 import { logger as defaultLogger, type Logger } from './logger.js';
@@ -52,6 +53,19 @@ export function buildFeedUrl(baseUrl: string, zhihuId: string, source: SourceKin
       return `${base}/zhihu/posts/people/${id}`;
     case 'pins':
       return `${base}/zhihu/people/pins/${id}`;
+  }
+}
+
+export function buildBilibiliFeedUrl(baseUrl: string, uid: string, source: BilibiliSource): string {
+  const base = baseUrl.replace(/\/+$/, '');
+  const id = encodeURIComponent(uid);
+  switch (source) {
+    case 'dynamic':
+      return `${base}/bilibili/user/dynamic/${id}`;
+    case 'video':
+      return `${base}/bilibili/user/video/${id}`;
+    case 'article':
+      return `${base}/bilibili/user/article/${id}`;
   }
 }
 

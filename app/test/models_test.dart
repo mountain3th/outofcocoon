@@ -93,4 +93,24 @@ void main() {
     expect(overview.items.single.type, ItemType.other);
     expect(overview.items.single.statusLabel, '待推送');
   });
+
+  test('parses Bilibili item types and subscriptions', () {
+    expect(ItemType.parse('video'), ItemType.video);
+    expect(ItemType.parse('dynamic'), ItemType.dynamic);
+
+    final subscription = Subscription.fromJson({
+      'id': 's1',
+      'platform': 'bilibili',
+      'name': '碧诗',
+      'identifier': '2',
+      'sources': ['dynamic'],
+      'includeTypes': ['video', 'dynamic', 'article'],
+      'enabled': true,
+    });
+
+    expect(subscription.platform, SubscriptionPlatform.bilibili);
+    expect(subscription.sourcesLabel, '动态');
+    expect(subscription.includeTypes, contains(ItemType.video));
+    expect(subscription.enabled, isTrue);
+  });
 }

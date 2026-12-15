@@ -13,7 +13,7 @@ export class ConfigError extends Error {
 }
 
 export type SourceKind = 'activities' | 'answers' | 'posts' | 'pins';
-export type ItemType = 'answer' | 'article' | 'pin' | 'question' | 'other';
+export type ItemType = 'answer' | 'article' | 'pin' | 'question' | 'video' | 'dynamic' | 'other';
 
 export interface AuthorConfig {
   name: string;
@@ -171,7 +171,7 @@ export function parseEnv(source: NodeJS.ProcessEnv = process.env): Env {
 }
 
 const sourceSchema = z.enum(['activities', 'answers', 'posts', 'pins']);
-const itemTypeSchema = z.enum(['answer', 'article', 'pin', 'question', 'other']);
+export const itemTypeSchema = z.enum(['answer', 'article', 'pin', 'question', 'video', 'dynamic', 'other']);
 
 const authorSchema = z.object({
   name: z.string().min(1, 'author.name is required'),

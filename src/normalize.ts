@@ -42,6 +42,7 @@ export interface NormalizedItem {
 export type NormalizeResult = { ok: true; item: NormalizedItem } | { ok: false; reason: string };
 
 const ZHIHU_HOST = /(^|\.)zhihu\.com$/i;
+const BILIBILI_HOST = /(^|\.)bilibili\.com$/i;
 const TRACKING_PARAMS = [/^utm_/i, /^spm$/i, /^fbclid$/i, /^gclid$/i, /^yclid$/i];
 
 function cleanGenericUrl(url: URL): string {
@@ -64,9 +65,27 @@ export function canonicalizeUrl(input: string | undefined | null): string | null
   if (url.username || url.password) return null;
 
   const host = url.hostname.toLowerCase();
-  if (!ZHIHU_HOST.test(host)) return cleanGenericUrl(url);
-
   const path = url.pathname.replace(/\/+$/, '');
+
+  if (host === 't.bilibili.com') {
+    const dynamic = path.match(/^\/(\d+)$/);
+    if (dynamic) return `https://t.bilibili.com/${dynamic[1]}`;
+    return cleanGenericUrl(url);
+  }
+
+  if (BILIBILI_HOST.test(host)) {
+    const bv = path.match(/^\/video\/(BV[0-9A-Za-z]+)/i);
+    if (bv) return `https://www.bilibili.com/video/${bv[1]}`;
+    const av = path.match(/^\/video\/av(\d+)/i);
+    if (av) return `https://www.bilibili.com/video/av${av[1]}`;
+    const read = path.match(/^\/read\/cv(\d+)/i);
+    if (read) return `https://www.bilibili.com/read/cv${read[1]}`;
+    const opus = path.match(/^\/opus\/(\d+)/i);
+    if (opus) return `https://www.bilibili.com/opus/${opus[1]}`;
+    return `https://www.bilibili.com${path || '/'}`;
+  }
+
+  if (!ZHIHU_HOST.test(host)) return cleanGenericUrl(url);
   const answer = path.match(/^\/question\/(\d+)\/answer\/(\d+)$/);
   if (answer) return `https://www.zhihu.com/question/${answer[1]}/answer/${answer[2]}`;
 
@@ -83,14 +102,24 @@ export function canonicalizeUrl(input: string | undefined | null): string | null
 }
 
 export function detectType(canonicalUrl: string): ItemType {
-  let path: string;
+  let url: URL;
   try {
-    const url = new URL(canonicalUrl);
-    if (!ZHIHU_HOST.test(url.hostname)) return 'other';
-    path = url.pathname;
+    url = new URL(canonicalUrl);
   } catch {
     return 'other';
   }
+  const host = url.hostname.toLowerCase();
+  const path = url.pathname;
+
+  if (host === 't.bilibili.com') return 'dynamic';
+  if (BILIBILI_HOST.test(host)) {
+    if (/^\/video\//.test(path)) return 'video';
+    if (/^\/read\//.test(path)) return 'article';
+    if (/^\/opus\//.test(path)) return 'dynamic';
+    return 'other';
+  }
+
+  if (!ZHIHU_HOST.test(host)) return 'other';
   if (/^\/question\/\d+\/answer\/\d+$/.test(path)) return 'answer';
   if (/^\/p\/\d+$/.test(path)) return 'article';
   if (/^\/pin\/\d+$/.test(path)) return 'pin';

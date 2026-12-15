@@ -1,7 +1,7 @@
 name: readhub
 description: ReadHub 的跨平台客户端，用 Flutter 浏览每日知乎摘要与条目。
 publish_to: "none"
-version: 0.1.0+1
+version: 0.1.1+2
 
 environment:
   sdk: ^3.13.0

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:readhub/data/api_client.dart';
+import 'package:readhub/data/models.dart';
 
 void main() {
   test(
@@ -84,5 +85,40 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('fetchSubscriptions parses the subscription list', () async {
+    final client = MockClient((request) async {
+      expect(request.url.path, '/api/v1/subscriptions');
+      expect(request.headers['Authorization'], 'Bearer secret');
+      return http.Response(
+        jsonEncode({
+          'subscriptions': [
+            {
+              'id': 's1',
+              'platform': 'bilibili',
+              'name': '碧诗',
+              'identifier': '2',
+              'sources': ['dynamic'],
+              'includeTypes': ['video', 'dynamic', 'article'],
+              'enabled': true,
+            },
+          ],
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+
+    final api = ReadHubApi(
+      baseUrl: 'http://127.0.0.1:8787',
+      token: 'secret',
+      client: client,
+    );
+    final subscriptions = await api.fetchSubscriptions();
+
+    expect(subscriptions, hasLength(1));
+    expect(subscriptions.single.platform, SubscriptionPlatform.bilibili);
+    expect(subscriptions.single.identifier, '2');
   });
 }

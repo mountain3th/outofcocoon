@@ -18,6 +18,25 @@ test('canonicalizeUrl normalizes zhihu answer/article/pin/question', () => {
   assert.equal(canonicalizeUrl('https://www.zhihu.com/question/42/'), 'https://www.zhihu.com/question/42');
 });
 
+test('canonicalizeUrl normalizes bilibili video, article, opus and dynamic links', () => {
+  assert.equal(
+    canonicalizeUrl('https://www.bilibili.com/video/BV1xx411c7mD?spm_id_from=333.999#reply'),
+    'https://www.bilibili.com/video/BV1xx411c7mD',
+  );
+  assert.equal(
+    canonicalizeUrl('https://www.bilibili.com/read/cv12345?from=search'),
+    'https://www.bilibili.com/read/cv12345',
+  );
+  assert.equal(
+    canonicalizeUrl('https://www.bilibili.com/opus/987654321'),
+    'https://www.bilibili.com/opus/987654321',
+  );
+  assert.equal(
+    canonicalizeUrl('https://t.bilibili.com/1280539199371477012?share_source=copy'),
+    'https://t.bilibili.com/1280539199371477012',
+  );
+});
+
 test('canonicalizeUrl strips tracking params for generic feeds', () => {
   assert.equal(
     canonicalizeUrl('https://example.com/post?id=1&utm_source=rss&fbclid=abc#top'),
@@ -37,6 +56,10 @@ test('detectType understands zhihu paths', () => {
   assert.equal(detectType('https://www.zhihu.com/pin/2'), 'pin');
   assert.equal(detectType('https://www.zhihu.com/question/2'), 'question');
   assert.equal(detectType('https://example.com/p/2'), 'other');
+  assert.equal(detectType('https://www.bilibili.com/video/BV1xx411c7mD'), 'video');
+  assert.equal(detectType('https://www.bilibili.com/read/cv12345'), 'article');
+  assert.equal(detectType('https://www.bilibili.com/opus/987654321'), 'dynamic');
+  assert.equal(detectType('https://t.bilibili.com/1280539199371477012'), 'dynamic');
 });
 
 test('cleanTitle removes RSSHub action prefix and pin body', () => {

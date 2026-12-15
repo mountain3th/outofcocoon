@@ -53,3 +53,6 @@ app.*.map.json
 # Android Gradle build outputs
 /android/build/
 /android/app/.cxx/
+
+# Flutter DevTools local settings
+/devtools_options.yaml

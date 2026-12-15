@@ -1,0 +1,464 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/api_client.dart';
+import '../data/app_state.dart';
+import '../data/models.dart';
+
+class SubscriptionsPage extends StatefulWidget {
+  const SubscriptionsPage({super.key});
+
+  @override
+  State<SubscriptionsPage> createState() => _SubscriptionsPageState();
+}
+
+class _SubscriptionsPageState extends State<SubscriptionsPage> {
+  List<Subscription> _items = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
+  }
+
+  Future<void> _load() async {
+    final api = AppScope.of(context).createApi();
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final items = await api.fetchSubscriptions();
+      if (!mounted) return;
+      setState(() {
+        _items = items;
+        _loading = false;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.message;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _add() async {
+    final added = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const AddSubscriptionPage()),
+    );
+    if (added == true && mounted) {
+      AppScope.of(context).subscriptionsChanged();
+      await _load();
+    }
+  }
+
+  Future<void> _toggle(Subscription subscription, bool enabled) async {
+    final api = AppScope.of(context).createApi();
+    try {
+      final updated = await api.setSubscriptionEnabled(
+        subscription.id,
+        enabled,
+      );
+      if (!mounted) return;
+      setState(() {
+        _items = [
+          for (final item in _items) item.id == updated.id ? updated : item,
+        ];
+      });
+      AppScope.of(context).subscriptionsChanged();
+    } on ApiException catch (error) {
+      if (mounted) _showMessage(error.message);
+    }
+  }
+
+  Future<void> _delete(Subscription subscription) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('删除订阅？'),
+        content: Text('${subscription.name} 将不再采集。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await AppScope.of(context)
+          .createApi()
+          .deleteSubscription(subscription.id);
+      if (!mounted) return;
+      setState(() {
+        _items = _items.where((item) => item.id != subscription.id).toList();
+      });
+      AppScope.of(context).subscriptionsChanged();
+    } on ApiException catch (error) {
+      if (mounted) _showMessage(error.message);
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('订阅'),
+        actions: [
+          IconButton(
+            tooltip: '添加订阅',
+            onPressed: _add,
+            icon: const Icon(Icons.add_rounded),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 48),
+                children: [
+                  if (_error != null) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _error!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.error,
+                            ),
+                          ),
+                        ),
+                        TextButton(onPressed: _load, child: const Text('重试')),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (_loading && _items.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 64),
+                      child: Center(
+                        child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 1.5),
+                        ),
+                      ),
+                    )
+                  else if (_items.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 48),
+                      child: Column(
+                        children: [
+                          Text(
+                            '还没有订阅。',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: muted,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: _add,
+                            child: const Text('添加知乎 / B站 / RSS'),
+                          ),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    Text(
+                      '${_items.length} 个订阅',
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                    const SizedBox(height: 4),
+                    for (var index = 0; index < _items.length; index++) ...[
+                      _SubscriptionRow(
+                        subscription: _items[index],
+                        onToggle: (enabled) => _toggle(_items[index], enabled),
+                        onDelete: () => _delete(_items[index]),
+                      ),
+                      if (index != _items.length - 1) const Divider(),
+                    ],
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SubscriptionRow extends StatelessWidget {
+  const _SubscriptionRow({
+    required this.subscription,
+    required this.onToggle,
+    required this.onDelete,
+  });
+
+  final Subscription subscription;
+  final ValueChanged<bool> onToggle;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${subscription.platform.label} · ${subscription.sourcesLabel}',
+                  style: theme.textTheme.labelSmall?.copyWith(color: muted),
+                ),
+                const SizedBox(height: 3),
+                Text(subscription.name, style: theme.textTheme.titleMedium),
+                const SizedBox(height: 2),
+                Text(
+                  subscription.identifier,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
+              ],
+            ),
+          ),
+          Switch(value: subscription.enabled, onChanged: onToggle),
+          IconButton(
+            tooltip: '删除',
+            onPressed: onDelete,
+            icon: const Icon(Icons.delete_outline_rounded, size: 20),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AddSubscriptionPage extends StatefulWidget {
+  const AddSubscriptionPage({super.key});
+
+  @override
+  State<AddSubscriptionPage> createState() => _AddSubscriptionPageState();
+}
+
+class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
+  final _nameController = TextEditingController();
+  final _identifierController = TextEditingController();
+  SubscriptionPlatform _platform = SubscriptionPlatform.bilibili;
+  String _source = 'dynamic';
+  bool _saving = false;
+  String? _error;
+
+  static const _sources = <SubscriptionPlatform, List<(String, String)>>{
+    SubscriptionPlatform.zhihu: [
+      ('activities', '动态'),
+      ('answers', '回答'),
+      ('posts', '文章'),
+      ('pins', '想法'),
+    ],
+    SubscriptionPlatform.bilibili: [
+      ('dynamic', '动态'),
+      ('video', '视频'),
+      ('article', '图文'),
+    ],
+    SubscriptionPlatform.rss: [('rss', 'RSS')],
+  };
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _identifierController.dispose();
+    super.dispose();
+  }
+
+  String get _hint => switch (_platform) {
+    SubscriptionPlatform.zhihu => '主页 URL 最后一段，例如 xiao-peng-61-47',
+    SubscriptionPlatform.bilibili => '空间页 UID，例如 2',
+    SubscriptionPlatform.rss => '完整 feed 地址，例如 https://example.com/feed.xml',
+  };
+
+  String get _identifierHint => switch (_platform) {
+    SubscriptionPlatform.zhihu => '知乎 ID',
+    SubscriptionPlatform.bilibili => 'B站 UID',
+    SubscriptionPlatform.rss => 'RSS URL',
+  };
+
+  void _changePlatform(SubscriptionPlatform? platform) {
+    if (platform == null) return;
+    setState(() {
+      _platform = platform;
+      _source = _sources[platform]!.first.$1;
+      _error = null;
+    });
+  }
+
+  Future<void> _submit() async {
+    final name = _nameController.text.trim();
+    final identifier = _identifierController.text.trim();
+    if (name.isEmpty || identifier.isEmpty) {
+      setState(() => _error = '名称和 ID 不能为空。');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await AppScope.of(context).createApi().createSubscription(
+        platform: _platform,
+        name: name,
+        identifier: identifier,
+        sources: [_source],
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on ApiException catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          _saving = false;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = '$error';
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final sources = _sources[_platform]!;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('添加订阅'),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : _submit,
+            child: _saving
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 1.5),
+                  )
+                : const Text('添加'),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 48),
+              children: [
+                DropdownButtonFormField<SubscriptionPlatform>(
+                  initialValue: _platform,
+                  decoration: const InputDecoration(labelText: '平台'),
+                  items: [
+                    for (final platform in SubscriptionPlatform.values)
+                      DropdownMenuItem(
+                        value: platform,
+                        child: Text(platform.label),
+                      ),
+                  ],
+                  onChanged: _changePlatform,
+                ),
+                const SizedBox(height: 20),
+                TextField(
+                  controller: _nameController,
+                  decoration: const InputDecoration(labelText: '显示名称'),
+                ),
+                const SizedBox(height: 20),
+                TextField(
+                  controller: _identifierController,
+                  autocorrect: false,
+                  keyboardType: _platform == SubscriptionPlatform.bilibili
+                      ? TextInputType.number
+                      : TextInputType.url,
+                  decoration: InputDecoration(
+                    labelText: _identifierHint,
+                    hintText: _hint,
+                  ),
+                ),
+                if (_platform != SubscriptionPlatform.rss) ...[
+                  const SizedBox(height: 20),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(_platform),
+                    initialValue: _source,
+                    decoration: const InputDecoration(labelText: '来源'),
+                    items: [
+                      for (final source in sources)
+                        DropdownMenuItem(
+                          value: source.$1,
+                          child: Text(source.$2),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => _source = value);
+                    },
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Text(
+                  _hint,
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _error!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 26),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton(
+                    onPressed: _saving ? null : _submit,
+                    child: const Text('添加订阅'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
