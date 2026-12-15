@@ -34,6 +34,21 @@ flutter run -d emulator-5554
 flutter run -d linux
 ```
 
+### Android 首次构建说明（国内网络）
+
+- 首次构建会下载 Flutter debug engine 和 Gradle 依赖。若一直停在 `Running Gradle task 'assembleDebug'...`，先确认镜像环境变量，避免从 `storage.googleapis.com` 慢速下载：
+  ```bash
+  export FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn
+  export PUB_HOSTED_URL=https://pub.flutter-io.cn
+  flutter run -d <device-id>
+  ```
+- Maven 仓库已优先配置阿里云镜像；如果仍有依赖回退到 Maven Central / Google Maven，可让 Gradle JVM 仅对依赖下载走本机代理（示例端口 1080）：
+  ```bash
+  export JAVA_TOOL_OPTIONS='-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=1080 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=1080 -Dhttp.nonProxyHosts=localhost|127.0.0.1|*.aliyun.com|*.flutter-io.cn'
+  ```
+- 小米等机型 `adb install` 报 `INSTALL_FAILED_USER_RESTRICTED` 时：先解锁手机，在开发者选项开启「USB 安装 / USB 调试（安全设置）」，然后重新安装并在手机弹窗点允许。
+- 当前 `flutter_inappwebview` 固定在 `6.2.0-beta.3`，因为稳定版 6.1.5 的 Android 插件在 AGP 9 下使用了已移除的 `proguard-android.txt` 配置；等稳定版修复后可切回 stable。
+
 首次打开会进入引导页，点「设置连接」填写：
 
 | 字段 | 示例 | 说明 |
