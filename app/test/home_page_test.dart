@@ -27,7 +27,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('茧外 · OutOfCocoon'), findsOneWidget);
+    expect(find.text('茧外'), findsOneWidget);
+    expect(find.byKey(const ValueKey('brand-icon')), findsOneWidget);
+    expect(find.text('茧外 · OutOfCocoon'), findsNothing);
     expect(find.text('每日新鲜事'), findsNothing);
     expect(find.text('管理订阅'), findsOneWidget);
     expect(find.text('抓取凭证设置'), findsOneWidget);
