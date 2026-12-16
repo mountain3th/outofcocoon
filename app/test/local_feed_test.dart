@@ -101,11 +101,11 @@ void main() {
     );
   });
 
-  test('LocalFeedStore seeds defaults and round-trips saved data', () async {
+  test('LocalFeedStore starts empty and round-trips saved data', () async {
     SharedPreferences.setMockInitialValues({});
     final store = LocalFeedStore();
     final initial = await store.load();
-    expect(initial.subscriptions, hasLength(3));
+    expect(initial.subscriptions, isEmpty);
     expect(initial.items, isEmpty);
 
     final item = ReadHubItem(
@@ -170,7 +170,7 @@ void main() {
       final state = AppState();
       await state.load();
       expect(state.settings.isConfigured, isFalse);
-      expect(state.local.subscriptions, hasLength(3));
+      expect(state.local.subscriptions, isEmpty);
 
       final found = await state.searchLocal('行情');
       expect(found, hasLength(1));
@@ -185,7 +185,7 @@ void main() {
       );
       expect(added.identifier, '42');
       expect(added.sources, ['video']);
-      expect(state.local.subscriptions, hasLength(4));
+      expect(state.local.subscriptions, hasLength(1));
 
       await state.setLocalSubscriptionEnabled(added.id, false);
       expect(
@@ -194,7 +194,7 @@ void main() {
       );
 
       await state.deleteLocalSubscription(added.id);
-      expect(state.local.subscriptions, hasLength(3));
+      expect(state.local.subscriptions, isEmpty);
     },
   );
 

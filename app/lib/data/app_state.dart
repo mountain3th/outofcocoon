@@ -42,9 +42,7 @@ class AppState extends ChangeNotifier {
     try {
       _local = await _localStore.load();
     } catch (_) {
-      _local = LocalFeedSnapshot(
-        subscriptions: LocalFeedStore.defaultSubscriptions(),
-      );
+      _local = const LocalFeedSnapshot();
     } finally {
       _loaded = true;
       notifyListeners();

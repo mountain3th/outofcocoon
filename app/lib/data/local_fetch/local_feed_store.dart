@@ -78,57 +78,41 @@ class LocalFeedStore {
   static const _itemsKey = 'readhub.local.items.v1';
   static const _metaKey = 'readhub.local.meta.v1';
 
-  static List<Subscription> defaultSubscriptions() => const [
-    Subscription(
-      id: 'local-zhihu-xiao-peng-61-47',
-      platform: SubscriptionPlatform.zhihu,
-      name: '派大星皮皮',
-      identifier: 'xiao-peng-61-47',
-      sources: ['activities'],
-      includeTypes: [ItemType.answer, ItemType.article, ItemType.pin],
-      enabled: true,
-    ),
-    Subscription(
-      id: 'local-zhihu-di-da-chui',
-      platform: SubscriptionPlatform.zhihu,
-      name: '我在阳台晒腊肉',
-      identifier: 'di-da-chui',
-      sources: ['activities'],
-      includeTypes: [ItemType.answer, ItemType.article, ItemType.pin],
-      enabled: true,
-    ),
-    Subscription(
-      id: 'local-bilibili-293191032',
-      platform: SubscriptionPlatform.bilibili,
-      name: '呼吸菌QAQ',
-      identifier: '293191032',
-      sources: ['dynamic'],
-      includeTypes: [ItemType.video, ItemType.dynamic, ItemType.article],
-      enabled: true,
-    ),
-  ];
+  static const _legacyDefaultIds = {
+    'local-zhihu-xiao-peng-61-47',
+    'local-zhihu-di-da-chui',
+    'local-bilibili-293191032',
+  };
 
   Future<LocalFeedSnapshot> load() async {
     final prefs = await SharedPreferences.getInstance();
-    List<Subscription> subscriptions;
-    final subsRaw = prefs.getString(_subscriptionsKey);
-    if (subsRaw == null) {
-      subscriptions = defaultSubscriptions();
+    final parsedSubscriptions = _decodeList(prefs.getString(_subscriptionsKey))
+        .map((raw) => Subscription.fromJson(_asMap(raw)))
+        .where((subscription) => subscription.id.isNotEmpty)
+        .toList(growable: false);
+    final legacyRemoved = parsedSubscriptions
+        .where((subscription) => _legacyDefaultIds.contains(subscription.id))
+        .toList(growable: false);
+    final legacyNames = legacyRemoved.map((e) => e.name).toSet();
+    final subscriptions = parsedSubscriptions
+        .where((subscription) => !_legacyDefaultIds.contains(subscription.id))
+        .toList(growable: false);
+
+    var items = _decodeList(prefs.getString(_itemsKey))
+        .map((raw) => ReadHubItem.fromJson(_asMap(raw)))
+        .where((item) => item.id.isNotEmpty || item.title.isNotEmpty)
+        .where((item) => !legacyNames.contains(item.source))
+        .toList(growable: false);
+    if (legacyRemoved.isNotEmpty) {
       await prefs.setString(
         _subscriptionsKey,
         jsonEncode(subscriptions.map((e) => e.toJson()).toList()),
       );
-    } else {
-      subscriptions = _decodeList(subsRaw)
-          .map((raw) => Subscription.fromJson(_asMap(raw)))
-          .where((subscription) => subscription.id.isNotEmpty)
-          .toList(growable: false);
+      await prefs.setString(
+        _itemsKey,
+        jsonEncode(items.map((e) => e.toJson()).toList()),
+      );
     }
-
-    final items = _decodeList(prefs.getString(_itemsKey))
-        .map((raw) => ReadHubItem.fromJson(_asMap(raw)))
-        .where((item) => item.id.isNotEmpty || item.title.isNotEmpty)
-        .toList(growable: false);
 
     final meta = _asMap(_decodeJson(prefs.getString(_metaKey)));
     final feeds = (meta['feeds'] is List ? meta['feeds'] as List : const [])

@@ -8,6 +8,7 @@ import '../data/models.dart';
 import '../widgets/item_tile.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
+import 'subscriptions_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -96,6 +97,12 @@ class _HomePageState extends State<HomePage> {
         .push(MaterialPageRoute<void>(builder: (_) => const SearchPage()));
   }
 
+  Future<void> _openSubscriptions() async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const SubscriptionsPage()));
+  }
+
   Future<void> _refreshLocal() async {
     final state = AppScope.of(context);
     await state.refreshLocal();
@@ -116,6 +123,7 @@ class _HomePageState extends State<HomePage> {
         onRefresh: _refreshLocal,
         onSearch: _openSearch,
         onSettings: _openSettings,
+        onOpenSubscriptions: _openSubscriptions,
         onOpenUrl: _openUrl,
       );
     }
@@ -415,6 +423,7 @@ class _LocalHomeView extends StatelessWidget {
     required this.onRefresh,
     required this.onSearch,
     required this.onSettings,
+    required this.onOpenSubscriptions,
     required this.onOpenUrl,
   });
 
@@ -422,6 +431,7 @@ class _LocalHomeView extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final VoidCallback onSearch;
   final VoidCallback onSettings;
+  final VoidCallback onOpenSubscriptions;
   final Future<void> Function(String url) onOpenUrl;
 
   @override
@@ -508,18 +518,31 @@ class _LocalHomeView extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '点击下方按钮开始抓取。知乎/B站需要先在设置里的「抓取凭证」完成登录；想法和 RSS 可以直接抓取。',
+                            local.subscriptions.isEmpty
+                                ? '还没有本地订阅。请先到「设置 → 订阅」添加知乎 / B站 / RSS 订阅，并在「抓取凭证」完成登录，然后回到首页刷新。'
+                                : '点击下方按钮开始抓取。知乎/B站需要先在设置里的「抓取凭证」完成登录；想法和 RSS 可以直接抓取。',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: muted,
                             ),
                           ),
                           const SizedBox(height: 20),
-                          FilledButton(
-                            onPressed: () {
-                              onRefresh();
-                            },
-                            child: const Text('立即抓取'),
-                          ),
+                          if (local.subscriptions.isNotEmpty) ...[
+                            FilledButton(
+                              onPressed: () {
+                                onRefresh();
+                              },
+                              child: const Text('立即抓取'),
+                            ),
+                            const SizedBox(height: 6),
+                            TextButton(
+                              onPressed: onOpenSubscriptions,
+                              child: const Text('管理订阅'),
+                            ),
+                          ] else
+                            FilledButton(
+                              onPressed: onOpenSubscriptions,
+                              child: const Text('管理订阅'),
+                            ),
                           const SizedBox(height: 6),
                           TextButton(
                             onPressed: onSettings,
