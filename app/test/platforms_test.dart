@@ -21,6 +21,7 @@ import 'package:out_of_cocoon/data/local_fetch/local_xiaohongshu.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_xiaoyuzhou.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_zhihu.dart';
 import 'package:out_of_cocoon/data/models.dart';
+import 'package:out_of_cocoon/data/recommended_sources.dart';
 
 void main() {
   test(
@@ -931,5 +932,18 @@ void main() {
       },
     ], '人民日报');
     expect(match?.uid, '2803301701');
+  });
+
+  test('recommended sources are valid local subscription presets', () {
+    expect(kRecommendedSources.length, greaterThanOrEqualTo(3));
+    expect(kRecommendedSources.where((s) => !s.requiresLogin), isNotEmpty);
+    for (final source in kRecommendedSources) {
+      expect(
+        resolveLocalIdentifier(source.platform, source.identifier),
+        source.identifier,
+      );
+      expect(source.name.trim(), isNotEmpty);
+      expect(source.description.trim(), isNotEmpty);
+    }
   });
 }

@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../data/api_client.dart';
 import '../data/app_state.dart';
 import '../core/profile_url.dart';
 import '../core/weibo_search.dart';
 import '../core/xiaohongshu_search.dart';
 import '../data/models.dart';
+import '../data/recommended_sources.dart';
 import 'weibo_resolve_page.dart';
 import 'xiaohongshu_resolve_page.dart';
 
@@ -37,22 +37,11 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       _loading = true;
       _error = null;
     });
-    try {
-      final items = state.settings.isConfigured
-          ? await state.createApi().fetchSubscriptions()
-          : state.local.subscriptions;
-      if (!mounted) return;
-      setState(() {
-        _items = items;
-        _loading = false;
-      });
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _error = error.message;
-        _loading = false;
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      _items = state.local.subscriptions;
+      _loading = false;
+    });
   }
 
   Future<void> _add() async {
@@ -65,31 +54,67 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     }
   }
 
+  bool _isRecommendedAdded(RecommendedSource source, List<Subscription> subs) {
+    return subs.any(
+      (subscription) =>
+          subscription.platform == source.platform &&
+          subscription.identifier == source.identifier,
+    );
+  }
+
+  Future<void> _addRecommended(RecommendedSource source) async {
+    final state = AppScope.of(context);
+    if (_isRecommendedAdded(source, state.local.subscriptions)) return;
+    try {
+      await state.addLocalSubscription(
+        platform: source.platform,
+        name: source.name,
+        identifier: source.identifier,
+        source: source.source,
+      );
+      unawaited(state.refreshLocal(platform: source.platform));
+      if (!mounted) return;
+      setState(() => _items = state.local.subscriptions);
+      state.subscriptionsChanged();
+      _showMessage('已添加「${source.name}」，正在后台抓取。');
+    } catch (error) {
+      if (mounted) _showMessage('添加失败：$error');
+    }
+  }
+
+  Future<void> _addPublicRecommended() async {
+    final state = AppScope.of(context);
+    var added = 0;
+    for (final source in kRecommendedSources.where(
+      (source) => !source.requiresLogin,
+    )) {
+      if (_isRecommendedAdded(source, state.local.subscriptions)) continue;
+      try {
+        await state.addLocalSubscription(
+          platform: source.platform,
+          name: source.name,
+          identifier: source.identifier,
+          source: source.source,
+        );
+        added++;
+      } catch (_) {}
+    }
+    if (added > 0) unawaited(state.refreshLocal());
+    if (!mounted) return;
+    setState(() => _items = state.local.subscriptions);
+    state.subscriptionsChanged();
+    _showMessage(added == 0 ? '免登录推荐源已全部添加。' : '已添加 $added 个推荐源，正在后台抓取。');
+  }
+
   Future<void> _toggle(Subscription subscription, bool enabled) async {
     final state = AppScope.of(context);
     try {
-      if (!state.settings.isConfigured) {
-        await state.setLocalSubscriptionEnabled(subscription.id, enabled);
-        if (!mounted) return;
-        setState(() {
-          _items = state.local.subscriptions;
-        });
-        state.subscriptionsChanged();
-        return;
-      }
-      final updated = await state.createApi().setSubscriptionEnabled(
-        subscription.id,
-        enabled,
-      );
+      await state.setLocalSubscriptionEnabled(subscription.id, enabled);
       if (!mounted) return;
       setState(() {
-        _items = [
-          for (final item in _items) item.id == updated.id ? updated : item,
-        ];
+        _items = state.local.subscriptions;
       });
       state.subscriptionsChanged();
-    } on ApiException catch (error) {
-      if (mounted) _showMessage(error.message);
     } catch (error) {
       if (mounted) _showMessage('操作失败：$error');
     }
@@ -116,23 +141,12 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     if (confirmed != true || !mounted) return;
     final state = AppScope.of(context);
     try {
-      if (!state.settings.isConfigured) {
-        await state.deleteLocalSubscription(subscription.id);
-        if (!mounted) return;
-        setState(() {
-          _items = state.local.subscriptions;
-        });
-        state.subscriptionsChanged();
-        return;
-      }
-      await state.createApi().deleteSubscription(subscription.id);
+      await state.deleteLocalSubscription(subscription.id);
       if (!mounted) return;
       setState(() {
-        _items = _items.where((item) => item.id != subscription.id).toList();
+        _items = state.local.subscriptions;
       });
       state.subscriptionsChanged();
-    } on ApiException catch (error) {
-      if (mounted) _showMessage(error.message);
     } catch (error) {
       if (mounted) _showMessage('删除失败：$error');
     }
@@ -169,6 +183,33 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 48),
                 children: [
+                  const _SectionLabel('推荐源'),
+                  const SizedBox(height: 4),
+                  Text(
+                    '常用订阅可直接添加；标「需登录」的源请先在 设置 → 抓取凭证 登录对应平台。',
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final source in kRecommendedSources)
+                    _RecommendedRow(
+                      source: source,
+                      added: _isRecommendedAdded(source, _items),
+                      onAdd: () => _addRecommended(source),
+                    ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: _addPublicRecommended,
+                      icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                      label: const Text('一键添加免登录源'),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Divider(),
+                  const SizedBox(height: 12),
+                  const _SectionLabel('我的订阅'),
+                  const SizedBox(height: 4),
                   if (_error != null) ...[
                     Row(
                       children: [
@@ -202,7 +243,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                       child: Column(
                         children: [
                           Text(
-                            '还没有订阅。',
+                            '还没有手动订阅，可从上方推荐源快速添加。',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: muted,
                             ),
@@ -210,7 +251,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                           const SizedBox(height: 8),
                           TextButton(
                             onPressed: _add,
-                            child: const Text('添加知乎 / B站 / RSS'),
+                            child: const Text('添加自定义订阅'),
                           ),
                         ],
                       ),
@@ -235,6 +276,136 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(
+      text,
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: theme.colorScheme.primary,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 1.2,
+      ),
+    );
+  }
+}
+
+class _RecommendedRow extends StatelessWidget {
+  const _RecommendedRow({
+    required this.source,
+    required this.added,
+    required this.onAdd,
+  });
+
+  final RecommendedSource source;
+  final bool added;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        source.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        source.platform.label,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                    if (source.requiresLogin) ...[
+                      const SizedBox(width: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.tertiaryContainer,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          '需登录',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onTertiaryContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  source.description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (added)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.check_circle_outline_rounded,
+                  size: 16,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 3),
+                Text(
+                  '已添加',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ],
+            )
+          else
+            TextButton(onPressed: onAdd, child: const Text('添加')),
+        ],
       ),
     );
   }
@@ -536,42 +707,16 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
         _nameController.text = name;
         setState(() => _resolvingName = false);
       }
-      if (!state.settings.isConfigured) {
-        await state.addLocalSubscription(
-          platform: _platform,
-          name: name,
-          identifier: identifier,
-          source: _source,
-        );
-        // Fetch in the background so adding a subscription returns immediately.
-        unawaited(state.refreshLocal(platform: _platform));
-        if (!mounted) return;
-        Navigator.of(context).pop(true);
-        return;
-      }
-      final api = state.createApi();
-      final created = await api.createSubscription(
+      await state.addLocalSubscription(
         platform: _platform,
         name: name,
         identifier: identifier,
-        sources: [_source],
-        requestRefresh: false,
+        source: _source,
       );
-      unawaited(() async {
-        try {
-          await api.refreshSubscription(created.id);
-        } catch (_) {}
-      }());
+      // Fetch in the background so adding a subscription returns immediately.
+      unawaited(state.refreshLocal(platform: _platform));
       if (!mounted) return;
       Navigator.of(context).pop(true);
-    } on ApiException catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = error.message;
-          _saving = false;
-          _resolvingName = false;
-        });
-      }
     } catch (error) {
       if (mounted) {
         setState(() {

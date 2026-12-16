@@ -35,9 +35,9 @@ void main() {
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
 
-    expect(find.text('服务地址'), findsOneWidget);
-    expect(find.text('API Token'), findsOneWidget);
-    expect(find.text('保存'), findsOneWidget);
+    expect(find.text('服务地址'), findsNothing);
+    expect(find.text('API Token'), findsNothing);
+    expect(find.text('订阅'), findsOneWidget);
   });
 
   testWidgets('shows back-to-top button after scrolling and returns to top', (
@@ -90,5 +90,29 @@ void main() {
     expect(find.byTooltip('回到顶部'), findsNothing);
     expect(find.byTooltip('筛选'), findsOneWidget);
     expect(find.text('第 0 条'), findsOneWidget);
+  });
+
+  testWidgets('empty home links to recommended sources', (tester) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final state = AppState();
+    await state.load();
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: ReadHubApp(state: state),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('添加推荐源'), findsOneWidget);
+    await tester.tap(find.text('添加推荐源'));
+    await tester.pumpAndSettle();
+    expect(find.text('推荐源'), findsOneWidget);
+    expect(find.text('呼吸菌QAQ'), findsOneWidget);
+    expect(find.text('忽左忽右'), findsOneWidget);
+    expect(find.text('一键添加免登录源'), findsOneWidget);
   });
 }

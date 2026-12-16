@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../data/api_client.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
 import '../widgets/back_to_top_button.dart';
@@ -19,11 +18,6 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  Overview? _overview;
-  String? _error;
-  bool _loading = true;
-  int _requestId = 0;
-  int _revision = -1;
   SubscriptionPlatform? _selectedPlatform;
   final _feedFilterState = FeedFilterState();
   final _scrollController = ScrollController();
@@ -55,53 +49,6 @@ class _HomePageState extends State<HomePage> {
       duration: const Duration(milliseconds: 320),
       curve: Curves.easeOutCubic,
     );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final state = AppScope.of(context);
-    if (_revision == state.revision) return;
-    _revision = state.revision;
-    if (!state.settings.isConfigured) {
-      _loading = false;
-      _overview = null;
-      _error = null;
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _load();
-    });
-  }
-
-  Future<void> _load() async {
-    final state = AppScope.of(context);
-    if (!state.settings.isConfigured) return;
-    final requestId = ++_requestId;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final overview = await state.createApi().fetchOverview();
-      if (!mounted || requestId != _requestId) return;
-      setState(() {
-        _overview = overview;
-        _loading = false;
-      });
-    } on ApiException catch (error) {
-      if (!mounted || requestId != _requestId) return;
-      setState(() {
-        _error = error.message;
-        _loading = false;
-      });
-    } catch (error) {
-      if (!mounted || requestId != _requestId) return;
-      setState(() {
-        _error = '加载失败：$error';
-        _loading = false;
-      });
-    }
   }
 
   Future<void> _openItem(ReadHubItem item) async {
@@ -138,9 +85,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _openRoam() async {
     final state = AppScope.of(context);
-    final items = state.settings.isConfigured
-        ? state.visibleItems(_overview?.items ?? const [])
-        : state.visibleItems(state.local.items);
+    final items = state.visibleItems(state.local.items);
     await Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => RoamPage(items: items)));
   }
@@ -170,102 +115,24 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    if (!state.settings.isConfigured) {
-      return _LocalHomeView(
-        state: state,
-        scrollController: _scrollController,
-        showBackToTop: _showBackToTop,
-        onBackToTop: _scrollToTop,
-        onRefresh: _refreshLocal,
-        onSearch: _openSearch,
-        onSettings: _openSettings,
-        onRoam: _openRoam,
-        refreshTooltip: _selectedPlatform == null
-            ? '刷新全部平台'
-            : '仅刷新${_selectedPlatform!.label}',
-        onOpenSubscriptions: _openSubscriptions,
-        onOpenItem: _openItem,
-        onDismissItem: _dismissItem,
-        onBlockSource: _blockSource,
-        onPlatformFilterChanged: _onPlatformFilterChanged,
-        filterState: _feedFilterState,
-      );
-    }
-    return Scaffold(
-      floatingActionButton: _showBackToTop
-          ? BackToTopButton(onPressed: _scrollToTop)
-          : null,
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          onRefresh: _load,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
-              child: ListView(
-                controller: _scrollController,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 56),
-                children: [
-                  _TopBar(
-                    loading: _loading,
-                    onRefresh: _load,
-                    onSearch: _openSearch,
-                    onRoam: _openRoam,
-                    refreshTooltip: '刷新全部平台',
-                    onSettings: _openSettings,
-                  ),
-                  const SizedBox(height: 12),
-                  if (_error != null) ...[
-                    const SizedBox(height: 8),
-                    _ErrorLine(
-                      message: _error!,
-                      onRetry: _load,
-                      onSettings: _openSettings,
-                    ),
-                  ],
-                  if (_overview == null)
-                    _LoadingLine(loading: _loading)
-                  else ...[
-                    if (state.visibleItems(_overview!.items).isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 16),
-                        child: Text(
-                          _overview!.items.isEmpty
-                              ? '暂无条目。'
-                              : '当前条目被「不感兴趣」或「屏蔽来源」隐藏，可在 设置 → 内容偏好 恢复。',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                        ),
-                      )
-                    else
-                      FeedMixView(
-                        items: state.visibleItems(_overview!.items),
-                        readIds: state.readIds,
-                        onOpenItem: _openItem,
-                        onDismissItem: _dismissItem,
-                        onBlockSource: _blockSource,
-                        onPlatformFilterChanged: _onPlatformFilterChanged,
-                        filterState: _feedFilterState,
-                      ),
-                    const SizedBox(height: 32),
-                    Text(
-                      '由后端定时采集',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    return _LocalHomeView(
+      state: state,
+      scrollController: _scrollController,
+      showBackToTop: _showBackToTop,
+      onBackToTop: _scrollToTop,
+      onRefresh: _refreshLocal,
+      onSearch: _openSearch,
+      onSettings: _openSettings,
+      onRoam: _openRoam,
+      refreshTooltip: _selectedPlatform == null
+          ? '刷新全部平台'
+          : '仅刷新${_selectedPlatform!.label}',
+      onOpenSubscriptions: _openSubscriptions,
+      onOpenItem: _openItem,
+      onDismissItem: _dismissItem,
+      onBlockSource: _blockSource,
+      onPlatformFilterChanged: _onPlatformFilterChanged,
+      filterState: _feedFilterState,
     );
   }
 }
@@ -357,38 +224,6 @@ class _LoadingLine extends StatelessWidget {
           child: CircularProgressIndicator(strokeWidth: 1.5),
         ),
       ),
-    );
-  }
-}
-
-class _ErrorLine extends StatelessWidget {
-  const _ErrorLine({
-    required this.message,
-    required this.onRetry,
-    required this.onSettings,
-  });
-
-  final String message;
-  final Future<void> Function() onRetry;
-  final VoidCallback onSettings;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Text(
-            message,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.error,
-            ),
-          ),
-        ),
-        TextButton(onPressed: () => onRetry(), child: const Text('重试')),
-        TextButton(onPressed: onSettings, child: const Text('设置')),
-      ],
     );
   }
 }
@@ -497,7 +332,7 @@ class _LocalHomeView extends StatelessWidget {
                             allItems.isNotEmpty
                                 ? '当前条目被「不感兴趣」或「屏蔽来源」隐藏，可在 设置 → 内容偏好 恢复。'
                                 : local.subscriptions.isEmpty
-                                ? '还没有本地订阅。请先到「设置 → 订阅」添加知乎 / B站 / RSS 订阅，并在「抓取凭证」完成登录，然后回到首页刷新。'
+                                ? '还没有本地订阅。可在「设置 → 订阅」的推荐源里一键添加常用源，或手动添加自己的订阅；需要登录的平台请先在「抓取凭证」登录。'
                                 : '点击下方按钮开始抓取。知乎/B站需要先在设置里的「抓取凭证」完成登录；想法和 RSS 可以直接抓取。',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: muted,
@@ -516,11 +351,17 @@ class _LocalHomeView extends StatelessWidget {
                               onPressed: onOpenSubscriptions,
                               child: const Text('管理订阅'),
                             ),
-                          ] else
+                          ] else ...[
                             FilledButton(
+                              onPressed: onOpenSubscriptions,
+                              child: const Text('添加推荐源'),
+                            ),
+                            const SizedBox(height: 6),
+                            TextButton(
                               onPressed: onOpenSubscriptions,
                               child: const Text('管理订阅'),
                             ),
+                          ],
                           const SizedBox(height: 6),
                           TextButton(
                             onPressed: onSettings,

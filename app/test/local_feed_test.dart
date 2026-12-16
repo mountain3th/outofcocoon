@@ -169,7 +169,6 @@ void main() {
       );
       final state = AppState();
       await state.load();
-      expect(state.settings.isConfigured, isFalse);
       expect(state.local.subscriptions, isEmpty);
 
       final found = await state.searchLocal('行情');

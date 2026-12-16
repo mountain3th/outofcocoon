@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/profile_url.dart';
-import 'api_client.dart';
 import '../core/weibo_search.dart';
 import 'content_state_store.dart';
 import 'local_fetch/local_feed_service.dart';
@@ -131,15 +130,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  ReadHubApi createApi() {
-    return ReadHubApi(baseUrl: _settings.baseUrl, token: _settings.token);
-  }
-
   Future<void> saveSettings(ReadHubSettings next) async {
-    _settings = next.copyWith(
-      baseUrl: next.baseUrl.trim(),
-      token: next.token.trim(),
-    );
+    _settings = next;
     _revision += 1;
     notifyListeners();
     await _store.save(_settings);

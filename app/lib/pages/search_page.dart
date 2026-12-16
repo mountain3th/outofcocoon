@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/feed_mix.dart';
-import '../data/api_client.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
 import '../widgets/item_tile.dart';
@@ -60,18 +59,16 @@ class _SearchPageState extends State<SearchPage> {
     });
     try {
       final state = AppScope.of(context);
-      final items = state.settings.isConfigured
-          ? await state.createApi().searchItems(query)
-          : await state.searchLocal(query);
+      final items = await state.searchLocal(query);
       if (!mounted || requestId != _requestId) return;
       setState(() {
         _items = items;
         _loading = false;
       });
-    } on ApiException catch (error) {
+    } catch (error) {
       if (!mounted || requestId != _requestId) return;
       setState(() {
-        _error = error.message;
+        _error = '搜索失败：$error';
         _loading = false;
       });
     }

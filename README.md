@@ -2,24 +2,20 @@
 
 私人信息流工具，包含两部分：
 
-- **Flutter App（`app/`）**：在手机上直接抓取并浏览知乎、B站和 RSS；不填写后端地址 / Token 时自动进入**本地模式**，无需服务器。
-- **可选后端（`src/`）**：用 Docker 里的 RSSHub 抓取并入库，暴露只读 HTTP API；不再发送邮件日报，也没有 LLM 摘要。
+- **Flutter App（`app/`）**：本地直连抓取并浏览知乎、B站、微博、小红书、小宇宙、豆瓣和 RSS，无需服务器；内置常用「推荐源」可一键添加快速开始。
+- **旧版后端（`src/`）**：历史 RSSHub 采集 + HTTP API 代码，App 已移除后端连接模式，不再使用。
 
-## App 本地模式（推荐）
+## App 使用
 
-App 不强制连接后端；未填写服务地址和 API Token 时，首页显示本地模式：
-
-1. 「设置 → 订阅」添加知乎 / B站 / RSS 订阅（可粘贴主页 URL，自动识别平台和来源）。
-2. 「设置 → 抓取凭证」用内置 WebView 完成知乎 / B站登录，Cookie 保存在本机安全存储。
-3. 回到首页点「立即抓取」/ 下拉刷新：App 用手机网络直接请求平台接口，条目保存在本机（SharedPreferences，最多 800 条），可浏览、搜索、点击打开原文。
-4. 本地默认没有预置订阅，需要自行添加。知乎需要 `d_c0` + `__zse_ck` + `z_c0`；B站需要完整登录 Cookie（含 `SESSDATA`）。未登录时知乎想法和 RSS 仍可抓取。
+1. 首次打开进入本地模式：「设置 → 订阅」顶部「推荐源」可一键添加免登录常用源（B站 / 小宇宙 / 豆瓣），也可手动添加订阅或添加标有「需登录」的知乎 / 微博源。
+2. 需要登录的平台在「设置 → 抓取凭证」用内置 WebView 完成登录，Cookie 保存在本机安全存储。
+3. 回首页点刷新 / 下拉刷新：App 用手机网络直接抓取选中平台（或全部平台），条目保存在本机（SharedPreferences，最多 800 条），可浏览、搜索、点击打开原文。
+4. 首页支持按主题频道 / 平台 / 内容形态筛选，主列表按发布时间倒序并按日期分组；随机漫游和条目详情页独立展示。
 5. 内置登录仅支持 Android / iOS / macOS / Windows 原生端；Flutter Web 受 CORS 限制不能直连抓取。
 
 运行与 Android 构建说明见 [app/README.md](app/README.md)。
 
-## 可选后端（RSSHub 抓取 + HTTP API）
-
-后端只用 RSSHub 定时抓取 feed 并入库，供 App 连接后浏览/搜索/管理订阅：
+## 旧版后端（已不再被 App 连接）
 
 ```bash
 cp .env.example .env
@@ -31,7 +27,7 @@ curl -s http://127.0.0.1:8787/healthz
 - `.env`：`API_TOKEN`（App 访问后端的 Bearer Token）、`ZHIHU_COOKIES`（知乎 `d_c0` + `__zse_ck`）、`PORT`、`TZ`。不再有 SMTP / LLM 配置。
 - `config/rsshub.env`：可选的 `BILIBILI_COOKIE_<标签>=...`，供 RSSHub 抓 B站。
 - `config/feeds.yaml`：`timezone`、`ingestCron`（默认每小时）、首次启动种子作者 `authors`、`extraFeeds`。修改后重启 `digest` 容器生效（容器名沿用 `readhub-digest`，现在只负责采集和 API）。
-- 浏览器访问 App 时也可在「设置 → 连接」填后端地址和 Token 使用后端模式；不填则走本地模式。条目的主题频道在采集/抓取时自动分类（不挂在订阅上），首页按主题频道 / 平台 / 内容形态筛选。App 本地模式支持直接抓取知乎 / B站 / 微博 / 小红书 / 小宇宙 / 豆瓣 / RSS。
+- App 已移除后端模式；条目的主题频道在采集/抓取时自动分类（不挂在订阅上），首页按主题频道 / 平台 / 内容形态筛选。App 本地模式支持直接抓取知乎 / B站 / 微博 / 小红书 / 小宇宙 / 豆瓣 / RSS。
 
 ### 后端 API
 
@@ -74,8 +70,8 @@ flutter test
 ## 目录
 
 ```
-app/     Flutter App（本地抓取/浏览 + 可选后端模式 + 内置 WebView 登录）
-src/     Node/TypeScript 后端（RSSHub 采集 + HTTP API）
+app/     Flutter App（本地抓取/浏览 + 内置 WebView 登录 + 推荐源）
+src/     旧版 Node/TypeScript 后端（RSSHub 采集 + HTTP API，App 已不连接）
 config/  feeds.yaml、rsshub.env.example
 data/    后端 SQLite 数据库（gitignored）
 docs/    说明文档
