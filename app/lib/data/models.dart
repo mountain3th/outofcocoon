@@ -294,7 +294,6 @@ class Subscription {
     required this.platform,
     required this.name,
     required this.identifier,
-    this.channel = '未分类',
     required this.sources,
     required this.includeTypes,
     required this.enabled,
@@ -304,7 +303,6 @@ class Subscription {
   final SubscriptionPlatform platform;
   final String name;
   final String identifier;
-  final String channel;
   final List<String> sources;
   final List<ItemType> includeTypes;
   final bool enabled;
@@ -316,7 +314,6 @@ class Subscription {
     SubscriptionPlatform? platform,
     String? name,
     String? identifier,
-    String? channel,
     List<String>? sources,
     List<ItemType>? includeTypes,
     bool? enabled,
@@ -326,7 +323,6 @@ class Subscription {
       platform: platform ?? this.platform,
       name: name ?? this.name,
       identifier: identifier ?? this.identifier,
-      channel: channel ?? this.channel,
       sources: sources ?? this.sources,
       includeTypes: includeTypes ?? this.includeTypes,
       enabled: enabled ?? this.enabled,
@@ -338,7 +334,6 @@ class Subscription {
     'platform': platform.value,
     'name': name,
     'identifier': identifier,
-    'channel': channel,
     'sources': sources,
     'includeTypes': includeTypes.map((type) => type.value).toList(),
     'enabled': enabled,
@@ -350,7 +345,6 @@ class Subscription {
       platform: SubscriptionPlatform.parse(json['platform']),
       name: _string(json['name']),
       identifier: _string(json['identifier']),
-      channel: _channelValue(json['channel']),
       sources: (json['sources'] as List? ?? const [])
           .map((item) => item.toString())
           .toList(growable: false),

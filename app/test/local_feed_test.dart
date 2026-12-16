@@ -182,18 +182,10 @@ void main() {
         name: '新作者',
         identifier: 'https://space.bilibili.com/42/video',
         source: 'video',
-        channel: '科技',
       );
       expect(added.identifier, '42');
       expect(added.sources, ['video']);
-      expect(added.channel, '科技');
       expect(state.local.subscriptions, hasLength(1));
-
-      await state.setLocalSubscriptionChannel(added.id, '财经');
-      expect(
-        state.local.subscriptions.firstWhere((s) => s.id == added.id).channel,
-        '财经',
-      );
 
       await state.setLocalSubscriptionEnabled(added.id, false);
       expect(
@@ -362,34 +354,17 @@ void main() {
     expect(await resolver.resolve(SubscriptionPlatform.bilibili, ''), isNull);
   });
 
-  test(
-    'mapScrapedItem respects manual channel and auto-classifies otherwise',
-    () {
-      final now = DateTime.utc(2026, 12, 16, 2);
-      final item = FeedItem(
-        title: 'A股缩量行情复盘',
-        link: 'https://www.zhihu.com/question/2/answer/3',
-        author: '作者',
-        content: '<p>今天讨论仓位和指数。</p>',
-      );
-      final auto = mapScrapedItem(item, sourceName: '作者', now: now);
-      expect(auto!.channel, '财经');
-      final manual = mapScrapedItem(
-        item,
-        sourceName: '作者',
-        now: now,
-        channel: '我的频道',
-      );
-      expect(manual!.channel, '我的频道');
-      final blank = mapScrapedItem(
-        item,
-        sourceName: '作者',
-        now: now,
-        channel: '未分类',
-      );
-      expect(blank!.channel, '财经');
-    },
-  );
+  test('mapScrapedItem auto-classifies content channel at fetch time', () {
+    final now = DateTime.utc(2026, 12, 16, 2);
+    final item = FeedItem(
+      title: 'A股缩量行情复盘',
+      link: 'https://www.zhihu.com/question/2/answer/3',
+      author: '作者',
+      content: '<p>今天讨论仓位和指数。</p>',
+    );
+    final auto = mapScrapedItem(item, sourceName: '作者', now: now);
+    expect(auto!.channel, '财经');
+  });
 
   test('AppState stores read/dismissed/blocked state locally', () async {
     SharedPreferences.setMockInitialValues({});

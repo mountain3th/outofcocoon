@@ -17,7 +17,6 @@ test('normalizes zhihu, bilibili and rss subscription inputs', () => {
       platform: 'zhihu',
       name: '派大星皮皮',
       identifier: 'xiao-peng-61-47',
-      channel: '未分类',
       sources: ['activities'],
       includeTypes: ['answer', 'article', 'pin'],
       enabled: true,
@@ -29,14 +28,12 @@ test('normalizes zhihu, bilibili and rss subscription inputs', () => {
       platform: 'bilibili',
       name: '碧诗',
       identifier: '2',
-      channel: '未分类',
       sources: ['dynamic'],
     }),
     {
       platform: 'bilibili',
       name: '碧诗',
       identifier: '2',
-      channel: '未分类',
       sources: ['dynamic'],
       includeTypes: ['video', 'dynamic', 'article'],
       enabled: true,
@@ -53,7 +50,6 @@ test('normalizes zhihu, bilibili and rss subscription inputs', () => {
       platform: 'rss',
       name: 'Blog',
       identifier: 'https://example.com/feed.xml',
-      channel: '未分类',
       sources: ['rss'],
       includeTypes: [],
       enabled: true,
@@ -138,21 +134,4 @@ test('parses pasted profile URLs and infers the source section', () => {
       }),
     /知乎/,
   );
-});
-
-test('normalizes optional subscription channel', () => {
-  const withChannel = normalizeSubscriptionInput({
-    platform: 'zhihu',
-    name: '派大星皮皮',
-    identifier: 'xiao-peng-61-47',
-    channel: ' 财经 ',
-  });
-  assert.equal(withChannel.channel, '财经');
-  const blank = normalizeSubscriptionInput({
-    platform: 'zhihu',
-    name: '派大星皮皮',
-    identifier: 'xiao-peng-61-47',
-    channel: '   ',
-  });
-  assert.equal(blank.channel, '未分类');
 });

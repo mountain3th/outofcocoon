@@ -80,19 +80,6 @@ void main() {
     expect(subscription.sourcesLabel, '动态');
     expect(subscription.includeTypes, contains(ItemType.video));
     expect(subscription.enabled, isTrue);
-    expect(subscription.channel, '未分类');
-
-    final channelSub = Subscription.fromJson({
-      'id': 's2',
-      'platform': 'zhihu',
-      'name': '作者',
-      'identifier': 'abc',
-      'channel': '科技',
-      'sources': ['activities'],
-      'includeTypes': ['answer'],
-      'enabled': true,
-    });
-    expect(channelSub.channel, '科技');
   });
 
   test('infers item platform and channel fallback', () {

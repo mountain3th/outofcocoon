@@ -34,7 +34,6 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   platform TEXT NOT NULL,
   name TEXT NOT NULL,
   identifier TEXT NOT NULL,
-  channel TEXT NOT NULL DEFAULT '未分类',
   sources TEXT NOT NULL,
   include_types TEXT NOT NULL DEFAULT '',
   enabled INTEGER NOT NULL DEFAULT 1,
@@ -64,6 +63,5 @@ export function openDatabase(file: string): DatabaseSync {
   db.exec('PRAGMA busy_timeout = 5000');
   db.exec(SCHEMA);
   ensureColumn(db, 'items', 'channel', "TEXT NOT NULL DEFAULT '未分类'");
-  ensureColumn(db, 'subscriptions', 'channel', "TEXT NOT NULL DEFAULT '未分类'");
   return db;
 }

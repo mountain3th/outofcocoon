@@ -85,7 +85,6 @@ class LocalFeedService {
                 item,
                 sourceName: subscription.name,
                 now: syncTime,
-                channel: subscription.channel,
               );
               if (readHubItem == null) continue;
               if (subscription.includeTypes.isNotEmpty &&

@@ -92,7 +92,6 @@ export interface Subscription {
   platform: Platform;
   name: string;
   identifier: string;
-  channel: string;
   sources: SubscriptionSource[];
   includeTypes: ItemType[];
   enabled: boolean;
@@ -104,7 +103,6 @@ export interface SubscriptionInput {
   platform: Platform;
   name: string;
   identifier: string;
-  channel: string;
   sources: SubscriptionSource[];
   includeTypes: ItemType[];
   enabled: boolean;
@@ -227,7 +225,6 @@ export function normalizeSubscriptionInput(raw: unknown): SubscriptionInput {
     platform,
     name: parsed.name,
     identifier: resolved.identifier,
-    channel: parsed.channel && parsed.channel.length > 0 ? parsed.channel : '未分类',
     sources: sources as SubscriptionSource[],
     includeTypes,
     enabled: parsed.enabled,

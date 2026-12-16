@@ -1,3 +1,4 @@
+import { classifyChannel } from './classify.js';
 import type { AppConfig, Env, ItemType, SourceKind } from './config.js';
 import { logger as defaultLogger, type Logger } from './logger.js';
 import { normalizeFeedItem } from './normalize.js';
@@ -15,7 +16,6 @@ export interface FeedTarget {
   key: string;
   name: string;
   url: string;
-  channel: string;
   includeTypes?: ItemType[];
   subscriptionId?: string;
 }
@@ -81,7 +81,6 @@ export function buildSubscriptionTargets(subscriptions: Subscription[], env: Env
         key: feedKeyFor(subscription.platform, subscription.identifier, source),
         name: subscription.name,
         url,
-        channel: subscription.channel,
         includeTypes: subscription.includeTypes.length > 0 ? subscription.includeTypes : undefined,
         subscriptionId: subscription.id,
       });
@@ -101,7 +100,6 @@ export function seedSubscriptionsFromConfig(
       platform: 'zhihu',
       name: author.name,
       identifier: author.zhihuId,
-      channel: author.channel,
       sources: author.sources,
       includeTypes: author.includeTypes,
       enabled: author.enabled,
@@ -112,7 +110,6 @@ export function seedSubscriptionsFromConfig(
       platform: 'rss',
       name: feed.name,
       identifier: feed.url,
-      channel: feed.channel,
       sources: ['rss'],
       includeTypes: [],
       enabled: true,
@@ -169,26 +166,10 @@ export class ReadHubService {
     return this.ingest(`subscription:${id}`, { subscriptionId: id });
   }
 
-  updateSubscription(
-    id: string,
-    patch: { enabled?: boolean; channel?: string },
-  ): Subscription | null {
-    const current = this.deps.store.getSubscription(id);
-    if (!current) return null;
-    const updated = this.deps.store.updateSubscription(id, patch);
-    if (!updated) return null;
-    if (patch.channel !== undefined) {
-      const keys = current.sources.map((source) =>
-        feedKeyFor(current.platform, current.identifier, source),
-      );
-      this.deps.store.updateItemsChannelBySourceKeys(keys, updated.channel);
-    }
-    this.reloadSubscriptions();
-    return updated;
-  }
-
   setSubscriptionEnabled(id: string, enabled: boolean): Subscription | null {
-    return this.updateSubscription(id, { enabled });
+    const updated = this.deps.store.updateSubscription(id, { enabled });
+    if (updated) this.reloadSubscriptions();
+    return updated;
   }
 
   removeSubscription(id: string): boolean {
@@ -271,7 +252,16 @@ export class ReadHubService {
               summary.filtered += 1;
               continue;
             }
-            const result = this.deps.store.upsertItem(normalized.item, seenAt, target.channel);
+            const channel = classifyChannel({
+              title: normalized.item.title,
+              excerpt: normalized.item.excerpt,
+              source: normalized.item.sourceName,
+            });
+            const result = this.deps.store.upsertItem(
+              normalized.item,
+              seenAt,
+              channel,
+            );
             if (result === 'inserted') summary.inserted += 1;
             else summary.updated += 1;
           }

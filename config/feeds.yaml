@@ -4,7 +4,6 @@ timezone: Asia/Shanghai
 ingestCron: "0 * * * *"
 
 # 首次启动把下列作者写入后端订阅表（之后也可在 App 订阅页管理）。
-# 每个作者/extraFeed 可加 channel（主题频道，默认「未分类」）。
 authors:
   - name: 派大星皮皮
     zhihuId: xiao-peng-61-47

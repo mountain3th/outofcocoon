@@ -59,7 +59,6 @@ interface SubscriptionRow {
   platform: string;
   name: string;
   identifier: string;
-  channel: string;
   sources: string;
   include_types: string;
   enabled: number;
@@ -102,7 +101,6 @@ function toSubscription(row: SubscriptionRow): Subscription {
     platform: row.platform as Platform,
     name: row.name,
     identifier: row.identifier,
-    channel: row.channel || '未分类',
     sources: row.sources.split(',').filter(Boolean) as SubscriptionSource[],
     includeTypes: row.include_types.split(',').filter(Boolean) as ItemType[],
     enabled: row.enabled === 1,
@@ -272,15 +270,14 @@ export class Store {
     this.db
       .prepare(
         `INSERT INTO subscriptions
-           (id, platform, name, identifier, channel, sources, include_types, enabled, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (id, platform, name, identifier, sources, include_types, enabled, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
         input.platform,
         input.name,
         input.identifier,
-        input.channel || '未分类',
         input.sources.join(','),
         input.includeTypes.join(','),
         input.enabled ? 1 : 0,
@@ -297,8 +294,8 @@ export class Store {
     const now = new Date().toISOString();
     const statement = this.db.prepare(
       `INSERT OR IGNORE INTO subscriptions
-         (id, platform, name, identifier, channel, sources, include_types, enabled, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, platform, name, identifier, sources, include_types, enabled, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     this.db.exec('BEGIN');
     try {
@@ -309,7 +306,6 @@ export class Store {
           input.platform,
           input.name,
           input.identifier,
-          input.channel || '未分类',
           input.sources.join(','),
           input.includeTypes.join(','),
           input.enabled ? 1 : 0,
@@ -328,21 +324,20 @@ export class Store {
 
   updateSubscription(
     id: string,
-    patch: { name?: string; channel?: string; includeTypes?: ItemType[]; enabled?: boolean },
+    patch: { name?: string; includeTypes?: ItemType[]; enabled?: boolean },
   ): Subscription | null {
     const current = this.getSubscription(id);
     if (!current) return null;
     const next = {
       name: patch.name ?? current.name,
-      channel: patch.channel ?? current.channel,
       includeTypes: patch.includeTypes ?? current.includeTypes,
       enabled: patch.enabled ?? current.enabled,
     };
     this.db
       .prepare(
-        `UPDATE subscriptions SET name = ?, channel = ?, include_types = ?, enabled = ?, updated_at = ? WHERE id = ?`,
+        `UPDATE subscriptions SET name = ?, include_types = ?, enabled = ?, updated_at = ? WHERE id = ?`,
       )
-      .run(next.name, next.channel, next.includeTypes.join(','), next.enabled ? 1 : 0, new Date().toISOString(), id);
+      .run(next.name, next.includeTypes.join(','), next.enabled ? 1 : 0, new Date().toISOString(), id);
     return this.getSubscription(id);
   }
 
@@ -357,15 +352,6 @@ export class Store {
     const result = this.db
       .prepare(`DELETE FROM items WHERE source_key IN (${placeholders})`)
       .run(...keys);
-    return Number(result.changes);
-  }
-
-  updateItemsChannelBySourceKeys(keys: string[], channel: string): number {
-    if (keys.length === 0) return 0;
-    const placeholders = keys.map(() => '?').join(',');
-    const result = this.db
-      .prepare(`UPDATE items SET channel = ? WHERE source_key IN (${placeholders})`)
-      .run(channel, ...keys);
     return Number(result.changes);
   }
 
