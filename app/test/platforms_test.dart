@@ -733,56 +733,38 @@ void main() {
     );
   });
 
-  test('WeiboClient resolves username through mobile search API', () async {
+  test('WeiboClient resolves username via profile URL redirect', () async {
     final client = WeiboClient(
       http: DirectHttp(
         client: MockClient((request) async {
-          expect(request.url.host, 'm.weibo.cn');
-          expect(request.url.path, '/api/container/getIndex');
-          expect(
-            request.url.queryParameters['containerid'],
-            '100103type=3&q=人民日报',
-          );
-          return http.Response(
-            jsonEncode({
-              'ok': 1,
-              'data': {
-                'cards': [
-                  {
-                    'user': {'id': 2803301701, 'screen_name': '人民日报'},
-                  },
-                ],
-              },
-            }),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
+          expect(request.headers['Cookie'], contains('SUB='));
+          if (request.url.host == 'weibo.com' &&
+              request.url.path.startsWith('/n/')) {
+            return http.Response(
+              '',
+              302,
+              headers: {'location': 'https://weibo.com/u/2803301701'},
+            );
+          }
+          return http.Response('not found', 404);
         }),
       ),
       cookie: 'SUB=abc; SUBP=def',
     );
     final match = await client.resolveUsername('人民日报');
     expect(match?.uid, '2803301701');
-    expect(match?.name, '人民日报');
   });
 
-  test('Weibo username resolution rejects partial name matches', () async {
+  test('Weibo username resolution returns null on login redirect', () async {
     final client = WeiboClient(
       http: DirectHttp(
         client: MockClient((request) async {
           return http.Response(
-            jsonEncode({
-              'ok': 1,
-              'data': {
-                'cards': [
-                  {
-                    'user': {'id': 123456789, 'screen_name': '人民日报海外版'},
-                  },
-                ],
-              },
-            }),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
+            '',
+            302,
+            headers: {
+              'location': 'https://passport.weibo.com/sso/signin?url=xxx',
+            },
           );
         }),
       ),

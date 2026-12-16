@@ -65,6 +65,10 @@ class DirectHttp {
     );
   }
 
+  Future<http.StreamedResponse> sendRaw(http.BaseRequest request) {
+    return _client.send(request);
+  }
+
   Future<SpikeHttpResponse> get(
     String url, {
     Map<String, String> headers = const {},

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:http/http.dart' as http_pkg;
+
 import '../../core/cookie_utils.dart';
 import '../../core/profile_url.dart';
 import '../../core/weibo_search.dart';
@@ -216,30 +218,71 @@ class WeiboClient {
     }
   }
 
+  /// Resolves a username by following the normal profile URL redirect
+  /// (`/n/<name>` -> `/u/<uid>`). This avoids Weibo's search API, which can
+  /// trigger risk control and invalidate the login session.
   Future<WeiboUserMatch?> resolveUsername(String query) async {
     if (cookie.trim().isEmpty) return null;
+    final encoded = Uri.encodeComponent(query.trim());
+    final candidates = [
+      'https://weibo.com/n/$encoded',
+      'https://m.weibo.cn/n/$encoded',
+    ];
+    for (final candidate in candidates) {
+      final result = await _resolveViaProfileRedirect(candidate);
+      if (result != null) return result;
+    }
+    return null;
+  }
+
+  Future<WeiboUserMatch?> _resolveViaProfileRedirect(String startUrl) async {
     try {
-      final container = '100103type=3&q=$query';
-      final url =
-          'https://m.weibo.cn/api/container/getIndex?containerid=${Uri.encodeQueryComponent(container)}';
-      final response = await http.get(
-        url,
-        headers: {
-          'User-Agent': weiboMobileUserAgent,
-          'Referer': 'https://m.weibo.cn/',
-          'Accept': 'application/json, text/plain, */*',
-          'X-Requested-With': 'XMLHttpRequest',
-          'MWeibo-Pwa': '1',
-          'Cookie': cookie,
-        },
-      );
-      if (response.status != 200) return null;
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map) return null;
-      return findWeiboUserInPayload(decoded, query, exactOnly: true);
+      var current = Uri.parse(startUrl);
+      for (var hop = 0; hop < 5; hop++) {
+        final request = http_pkg.Request('GET', current)
+          ..followRedirects = false
+          ..headers.addAll({
+            'User-Agent': cookieScraperUserAgent,
+            'Referer': 'https://weibo.com/',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'zh-CN,zh;q=0.9',
+            'Cookie': cookie,
+          });
+        final response = await http
+            .sendRaw(request)
+            .timeout(const Duration(seconds: 15));
+        final location = response.headers['location'] ?? '';
+        final status = response.statusCode;
+        if (status >= 300 && status < 400 && location.isNotEmpty) {
+          await response.stream.drain<void>();
+          final next = current.resolve(location);
+          final uid = extractWeiboUidFromUrl(next.toString());
+          if (uid != null) return WeiboUserMatch(uid: uid);
+          final nextText = next.toString().toLowerCase();
+          if (nextText.contains('passport') ||
+              nextText.contains('login') ||
+              nextText.contains('visitor')) {
+            return null;
+          }
+          current = next;
+          continue;
+        }
+        if (status == 200) {
+          final body = await response.stream.bytesToString();
+          final finalUrl = current.toString();
+          final uid = extractWeiboUidFromUrl(finalUrl);
+          if (uid != null) return WeiboUserMatch(uid: uid);
+          final match = RegExp(r'/(?:u|profile)/(\d{5,})').firstMatch(body);
+          if (match != null) return WeiboUserMatch(uid: match.group(1)!);
+        } else {
+          await response.stream.drain<void>();
+        }
+        return null;
+      }
     } catch (_) {
       return null;
     }
+    return null;
   }
 
   Future<String?> fetchProfileName(String uid) async {
