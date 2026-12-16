@@ -68,6 +68,8 @@ void main() {
     expect(mapped.excerpt, '正文摘要 & 更多');
     expect(mapped.author, '我在阳台晒腊肉');
     expect(mapped.source, '我在阳台晒腊肉');
+    expect(mapped.platform, SubscriptionPlatform.zhihu);
+    expect(mapped.channel, '未分类');
     expect(mapped.firstSeenAt, now);
     final again = mapScrapedItem(item, sourceName: '我在阳台晒腊肉', now: now);
     expect(again!.id, mapped.id);
@@ -180,10 +182,18 @@ void main() {
         name: '新作者',
         identifier: 'https://space.bilibili.com/42/video',
         source: 'video',
+        channel: '科技',
       );
       expect(added.identifier, '42');
       expect(added.sources, ['video']);
+      expect(added.channel, '科技');
       expect(state.local.subscriptions, hasLength(1));
+
+      await state.setLocalSubscriptionChannel(added.id, '财经');
+      expect(
+        state.local.subscriptions.firstWhere((s) => s.id == added.id).channel,
+        '财经',
+      );
 
       await state.setLocalSubscriptionEnabled(added.id, false);
       expect(

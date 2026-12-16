@@ -3,23 +3,9 @@ import 'dart:math';
 import '../data/models.dart';
 
 /// Infers the source platform from an item URL.
-SubscriptionPlatform platformForItem(ReadHubItem item) {
-  return platformForUrl(item.url);
-}
+SubscriptionPlatform platformForItem(ReadHubItem item) => item.resolvedPlatform;
 
-SubscriptionPlatform platformForUrl(String url) {
-  final uri = Uri.tryParse(url);
-  final host = uri?.host.toLowerCase() ?? '';
-  if (host == 'zhihu.com' || host.endsWith('.zhihu.com')) {
-    return SubscriptionPlatform.zhihu;
-  }
-  if (host == 'bilibili.com' ||
-      host.endsWith('.bilibili.com') ||
-      host == 'b23.tv') {
-    return SubscriptionPlatform.bilibili;
-  }
-  return SubscriptionPlatform.rss;
-}
+SubscriptionPlatform platformForUrl(String url) => inferPlatformFromUrl(url);
 
 String _sourceKey(ReadHubItem item) {
   if (item.source.trim().isNotEmpty) return item.source.trim();
@@ -76,10 +62,12 @@ List<ReadHubItem> mixItemsBySource(Iterable<ReadHubItem> items) {
 /// it stays strictly chronological.
 List<ReadHubItem> applyFeedFilters(
   List<ReadHubItem> items, {
+  String? channel,
   SubscriptionPlatform? platform,
   ItemType? type,
 }) {
   final filtered = items.where((item) {
+    if (channel != null && item.channel != channel) return false;
     if (platform != null && platformForItem(item) != platform) return false;
     if (type != null && item.type != type) return false;
     return true;

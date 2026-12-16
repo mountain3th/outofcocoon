@@ -91,6 +91,61 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     }
   }
 
+  Future<void> _editChannel(Subscription subscription) async {
+    final controller = TextEditingController(
+      text: subscription.channel == '未分类' ? '' : subscription.channel,
+    );
+    final channel = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('修改主题频道'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: '如：科技 / 财经 / 学习；留空为「未分类」',
+          ),
+          onSubmitted: (value) => Navigator.of(context).pop(value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (channel == null || !mounted) return;
+    final state = AppScope.of(context);
+    try {
+      if (!state.settings.isConfigured) {
+        await state.setLocalSubscriptionChannel(subscription.id, channel);
+        if (!mounted) return;
+        setState(() {
+          _items = state.local.subscriptions;
+        });
+        state.subscriptionsChanged();
+        return;
+      }
+      await state.createApi().updateSubscriptionChannel(
+        subscription.id,
+        channel,
+      );
+      if (!mounted) return;
+      await _load();
+      state.subscriptionsChanged();
+    } on ApiException catch (error) {
+      if (mounted) _showMessage(error.message);
+    } catch (error) {
+      if (mounted) _showMessage('修改频道失败：$error');
+    }
+  }
+
   Future<void> _delete(Subscription subscription) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -221,6 +276,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                       _SubscriptionRow(
                         subscription: _items[index],
                         onToggle: (enabled) => _toggle(_items[index], enabled),
+                        onEditChannel: () => _editChannel(_items[index]),
                         onDelete: () => _delete(_items[index]),
                       ),
                       if (index != _items.length - 1) const Divider(),
@@ -240,11 +296,13 @@ class _SubscriptionRow extends StatelessWidget {
   const _SubscriptionRow({
     required this.subscription,
     required this.onToggle,
+    required this.onEditChannel,
     required this.onDelete,
   });
 
   final Subscription subscription;
   final ValueChanged<bool> onToggle;
+  final VoidCallback onEditChannel;
   final VoidCallback onDelete;
 
   @override
@@ -260,7 +318,7 @@ class _SubscriptionRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${subscription.platform.label} · ${subscription.sourcesLabel}',
+                  '${subscription.platform.label} · ${subscription.sourcesLabel} · ${subscription.channel}',
                   style: theme.textTheme.labelSmall?.copyWith(color: muted),
                 ),
                 const SizedBox(height: 3),
@@ -274,6 +332,11 @@ class _SubscriptionRow extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          IconButton(
+            tooltip: '修改主题频道',
+            onPressed: onEditChannel,
+            icon: const Icon(Icons.label_outline_rounded, size: 20),
           ),
           Switch(value: subscription.enabled, onChanged: onToggle),
           IconButton(
@@ -297,6 +360,7 @@ class AddSubscriptionPage extends StatefulWidget {
 class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
   final _nameController = TextEditingController();
   final _identifierController = TextEditingController();
+  final _channelController = TextEditingController();
   SubscriptionPlatform _platform = SubscriptionPlatform.bilibili;
   String _source = 'dynamic';
   bool _saving = false;
@@ -325,6 +389,7 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
     _nameDebounce?.cancel();
     _nameController.dispose();
     _identifierController.dispose();
+    _channelController.dispose();
     super.dispose();
   }
 
@@ -436,12 +501,16 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
         _nameController.text = name;
         setState(() => _resolvingName = false);
       }
+      final channel = _channelController.text.trim().isEmpty
+          ? '未分类'
+          : _channelController.text.trim();
       if (!state.settings.isConfigured) {
         await state.addLocalSubscription(
           platform: _platform,
           name: name,
           identifier: identifier,
           source: _source,
+          channel: channel,
         );
         await state.refreshLocal();
         if (!mounted) return;
@@ -453,6 +522,7 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
         name: name,
         identifier: identifier,
         sources: [_source],
+        channel: channel,
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -534,6 +604,14 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
                             ),
                           )
                         : null,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                TextField(
+                  controller: _channelController,
+                  decoration: const InputDecoration(
+                    labelText: '主题频道（可选）',
+                    hintText: '如：科技 / 财经 / 学习；留空归入「未分类」',
                   ),
                 ),
                 const SizedBox(height: 20),

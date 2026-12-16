@@ -80,5 +80,43 @@ void main() {
     expect(subscription.sourcesLabel, '动态');
     expect(subscription.includeTypes, contains(ItemType.video));
     expect(subscription.enabled, isTrue);
+    expect(subscription.channel, '未分类');
+
+    final channelSub = Subscription.fromJson({
+      'id': 's2',
+      'platform': 'zhihu',
+      'name': '作者',
+      'identifier': 'abc',
+      'channel': '科技',
+      'sources': ['activities'],
+      'includeTypes': ['answer'],
+      'enabled': true,
+    });
+    expect(channelSub.channel, '科技');
+  });
+
+  test('infers item platform and channel fallback', () {
+    final item = ReadHubItem.fromJson({
+      'id': 'i1',
+      'title': '标题',
+      'url': 'https://www.bilibili.com/video/BV1abc',
+      'type': 'video',
+      'source': 'UP主',
+    });
+    expect(item.platform, SubscriptionPlatform.bilibili);
+    expect(item.channel, '未分类');
+    expect(item.resolvedPlatform, SubscriptionPlatform.bilibili);
+
+    final rss = ReadHubItem.fromJson({
+      'id': 'i2',
+      'title': '标题',
+      'url': 'https://example.com/post',
+      'type': 'other',
+      'source': '博客',
+      'platform': 'rss',
+      'channel': '科技',
+    });
+    expect(rss.platform, SubscriptionPlatform.rss);
+    expect(rss.channel, '科技');
   });
 }

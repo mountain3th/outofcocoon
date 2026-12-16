@@ -45,6 +45,34 @@ Map<String, dynamic> _map(Object? value) {
   return const {};
 }
 
+SubscriptionPlatform inferPlatformFromUrl(String url) {
+  final uri = Uri.tryParse(url);
+  final host = uri?.host.toLowerCase() ?? '';
+  if (host == 'zhihu.com' || host.endsWith('.zhihu.com')) {
+    return SubscriptionPlatform.zhihu;
+  }
+  if (host == 'bilibili.com' ||
+      host.endsWith('.bilibili.com') ||
+      host == 'b23.tv') {
+    return SubscriptionPlatform.bilibili;
+  }
+  return SubscriptionPlatform.rss;
+}
+
+SubscriptionPlatform? _parsePlatform(Object? raw) {
+  final value = raw?.toString().trim();
+  if (value == null || value.isEmpty) return null;
+  for (final platform in SubscriptionPlatform.values) {
+    if (platform.value == value) return platform;
+  }
+  return null;
+}
+
+String _channelValue(Object? raw) {
+  final value = raw?.toString().trim() ?? '';
+  return value.isEmpty ? '未分类' : value;
+}
+
 class FeedStatus {
   const FeedStatus({
     required this.key,
@@ -104,6 +132,8 @@ class ReadHubItem {
     required this.excerpt,
     required this.publishedAt,
     required this.firstSeenAt,
+    this.platform,
+    this.channel = '未分类',
   });
 
   final String id;
@@ -115,6 +145,11 @@ class ReadHubItem {
   final String? excerpt;
   final DateTime? publishedAt;
   final DateTime? firstSeenAt;
+  final SubscriptionPlatform? platform;
+  final String channel;
+
+  SubscriptionPlatform get resolvedPlatform =>
+      platform ?? inferPlatformFromUrl(url);
 
   DateTime? get displayTime => publishedAt ?? firstSeenAt;
 
@@ -128,6 +163,8 @@ class ReadHubItem {
     String? excerpt,
     DateTime? publishedAt,
     DateTime? firstSeenAt,
+    SubscriptionPlatform? platform,
+    String? channel,
   }) {
     return ReadHubItem(
       id: id ?? this.id,
@@ -139,6 +176,8 @@ class ReadHubItem {
       excerpt: excerpt ?? this.excerpt,
       publishedAt: publishedAt ?? this.publishedAt,
       firstSeenAt: firstSeenAt ?? this.firstSeenAt,
+      platform: platform ?? this.platform,
+      channel: channel ?? this.channel,
     );
   }
 
@@ -149,18 +188,21 @@ class ReadHubItem {
     'type': type.value,
     'author': author,
     'source': source,
+    'platform': resolvedPlatform.value,
+    'channel': channel,
     'excerpt': excerpt,
     'published_at': publishedAt?.toUtc().toIso8601String(),
     'first_seen_at': firstSeenAt?.toUtc().toIso8601String(),
   };
 
   factory ReadHubItem.fromJson(Map<String, dynamic> json) {
+    final url = _string(json['url']);
     return ReadHubItem(
       id: _string(json['id']),
       title: _string(json['title']).trim().isEmpty
           ? '无标题'
           : _string(json['title']).trim(),
-      url: _string(json['url']),
+      url: url,
       type: ItemType.parse(json['type']),
       author: _string(json['author']),
       source: _string(
@@ -169,6 +211,8 @@ class ReadHubItem {
       excerpt: _nullableString(json['excerpt']),
       publishedAt: _date(json['published_at'] ?? json['publishedAt']),
       firstSeenAt: _date(json['first_seen_at'] ?? json['firstSeenAt']),
+      platform: _parsePlatform(json['platform']) ?? inferPlatformFromUrl(url),
+      channel: _channelValue(json['channel']),
     );
   }
 }
@@ -238,6 +282,7 @@ class Subscription {
     required this.platform,
     required this.name,
     required this.identifier,
+    this.channel = '未分类',
     required this.sources,
     required this.includeTypes,
     required this.enabled,
@@ -247,6 +292,7 @@ class Subscription {
   final SubscriptionPlatform platform;
   final String name;
   final String identifier;
+  final String channel;
   final List<String> sources;
   final List<ItemType> includeTypes;
   final bool enabled;
@@ -258,6 +304,7 @@ class Subscription {
     SubscriptionPlatform? platform,
     String? name,
     String? identifier,
+    String? channel,
     List<String>? sources,
     List<ItemType>? includeTypes,
     bool? enabled,
@@ -267,6 +314,7 @@ class Subscription {
       platform: platform ?? this.platform,
       name: name ?? this.name,
       identifier: identifier ?? this.identifier,
+      channel: channel ?? this.channel,
       sources: sources ?? this.sources,
       includeTypes: includeTypes ?? this.includeTypes,
       enabled: enabled ?? this.enabled,
@@ -278,6 +326,7 @@ class Subscription {
     'platform': platform.value,
     'name': name,
     'identifier': identifier,
+    'channel': channel,
     'sources': sources,
     'includeTypes': includeTypes.map((type) => type.value).toList(),
     'enabled': enabled,
@@ -289,6 +338,7 @@ class Subscription {
       platform: SubscriptionPlatform.parse(json['platform']),
       name: _string(json['name']),
       identifier: _string(json['identifier']),
+      channel: _channelValue(json['channel']),
       sources: (json['sources'] as List? ?? const [])
           .map((item) => item.toString())
           .toList(growable: false),

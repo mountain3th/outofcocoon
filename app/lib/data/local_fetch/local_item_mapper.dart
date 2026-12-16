@@ -138,6 +138,7 @@ ReadHubItem? mapScrapedItem(
   FeedItem item, {
   required String sourceName,
   required DateTime now,
+  String channel = '未分类',
 }) {
   final uri = canonicalLocalUrl(item.link);
   if (uri == null || uri.isEmpty) return null;
@@ -160,5 +161,7 @@ ReadHubItem? mapScrapedItem(
     excerpt: excerpt,
     publishedAt: item.publishedAt?.toLocal() ?? now,
     firstSeenAt: now,
+    platform: inferPlatformFromUrl(uri),
+    channel: channel.trim().isEmpty ? '未分类' : channel.trim(),
   );
 }

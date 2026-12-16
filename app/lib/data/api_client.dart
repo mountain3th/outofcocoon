@@ -135,6 +135,7 @@ class ReadHubApi {
     required String name,
     required String identifier,
     required List<String> sources,
+    String channel = '未分类',
   }) async {
     final response = await _send(
       () => _client.post(
@@ -144,6 +145,7 @@ class ReadHubApi {
           'platform': platform.value,
           'name': name,
           'identifier': identifier,
+          'channel': channel,
           'sources': sources,
         }),
       ),
@@ -183,6 +185,29 @@ class ReadHubApi {
         _endpoint('/api/v1/subscriptions/${Uri.encodeComponent(id)}'),
         headers: _jsonHeaders,
         body: jsonEncode({'enabled': enabled}),
+      ),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException(
+        _messageFor(response),
+        statusCode: response.statusCode,
+      );
+    }
+    final body = _decodeObject(response);
+    final raw = body['subscription'];
+    if (raw is! Map) throw const ApiException('服务返回了无法识别的数据');
+    return Subscription.fromJson(_map(raw));
+  }
+
+  Future<Subscription> updateSubscriptionChannel(
+    String id,
+    String channel,
+  ) async {
+    final response = await _send(
+      () => _client.patch(
+        _endpoint('/api/v1/subscriptions/${Uri.encodeComponent(id)}'),
+        headers: _jsonHeaders,
+        body: jsonEncode({'channel': channel}),
       ),
     );
     if (response.statusCode != 200) {

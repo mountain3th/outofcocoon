@@ -130,15 +130,18 @@ class AppState extends ChangeNotifier {
     required String name,
     required String identifier,
     required String source,
+    String channel = '未分类',
   }) async {
     final trimmedName = name.trim();
     if (trimmedName.isEmpty) throw ArgumentError('显示名称不能为空。');
+    final trimmedChannel = channel.trim();
     final resolved = resolveLocalIdentifier(platform, identifier);
     final subscription = Subscription(
       id: 'local-${platform.value}-${DateTime.now().microsecondsSinceEpoch}',
       platform: platform,
       name: trimmedName,
       identifier: resolved,
+      channel: trimmedChannel.isEmpty ? '未分类' : trimmedChannel,
       sources: [source],
       includeTypes: defaultIncludeTypesFor(platform),
       enabled: true,
@@ -150,6 +153,39 @@ class AppState extends ChangeNotifier {
     _revision += 1;
     notifyListeners();
     return subscription;
+  }
+
+  Future<void> setLocalSubscriptionChannel(String id, String channel) async {
+    final trimmed = channel.trim();
+    final nextChannel = trimmed.isEmpty ? '未分类' : trimmed;
+    Subscription? target;
+    for (final subscription in _local.subscriptions) {
+      if (subscription.id == id) {
+        target = subscription;
+        break;
+      }
+    }
+    if (target == null) return;
+    _local = _local.copyWith(
+      subscriptions: [
+        for (final subscription in _local.subscriptions)
+          if (subscription.id == id)
+            subscription.copyWith(channel: nextChannel)
+          else
+            subscription,
+      ],
+      items: [
+        for (final item in _local.items)
+          if (item.source == target.name &&
+              item.resolvedPlatform == target.platform)
+            item.copyWith(channel: nextChannel)
+          else
+            item,
+      ],
+    );
+    await _localStore.save(_local);
+    _revision += 1;
+    notifyListeners();
   }
 
   Future<void> setLocalSubscriptionEnabled(String id, bool enabled) async {

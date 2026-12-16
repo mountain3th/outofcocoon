@@ -263,4 +263,116 @@ void main() {
     expect(find.text('知乎回答标题'), findsOneWidget);
     expect(find.text('知乎想法标题'), findsNothing);
   });
+
+  test('filters by topic channel and combines with platform/type', () {
+    final items = [
+      item(
+        id: 'c1',
+        title: '科技1',
+        url: 'https://www.zhihu.com/p/21',
+        source: 'A',
+        type: ItemType.article,
+        publishedAt: now,
+      ).copyWith(channel: '科技'),
+      item(
+        id: 'c2',
+        title: '财经1',
+        url: 'https://www.zhihu.com/p/22',
+        source: 'B',
+        type: ItemType.article,
+        publishedAt: now,
+      ).copyWith(channel: '财经'),
+      item(
+        id: 'c3',
+        title: '科技B站',
+        url: 'https://www.bilibili.com/video/BV1abc',
+        source: 'C',
+        type: ItemType.video,
+        publishedAt: now,
+      ).copyWith(channel: '科技'),
+    ];
+    expect(applyFeedFilters(items, channel: '科技').map((e) => e.id).toList(), [
+      'c1',
+      'c3',
+    ]);
+    expect(
+      applyFeedFilters(
+        items,
+        channel: '科技',
+        platform: SubscriptionPlatform.zhihu,
+      ).single.id,
+      'c1',
+    );
+    expect(applyFeedFilters(items, channel: '不存在'), isEmpty);
+  });
+
+  testWidgets('topic channel is the primary filter, platform is secondary', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final items = [
+      item(
+        id: 'tech-z',
+        title: '科技知乎文章',
+        url: 'https://www.zhihu.com/p/1',
+        source: '作者A',
+        type: ItemType.article,
+        publishedAt: now,
+      ).copyWith(channel: '科技'),
+      item(
+        id: 'tech-b',
+        title: '科技B站视频',
+        url: 'https://www.bilibili.com/video/BV1abc',
+        source: 'UP主B',
+        type: ItemType.video,
+        publishedAt: now.subtract(const Duration(hours: 1)),
+      ).copyWith(channel: '科技'),
+      item(
+        id: 'fin-z',
+        title: '财经知乎想法',
+        url: 'https://www.zhihu.com/pin/2',
+        source: '作者C',
+        type: ItemType.pin,
+        publishedAt: now.subtract(const Duration(hours: 2)),
+      ).copyWith(channel: '财经'),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: FeedMixView(items: items, onOpenUrl: (_) async {}),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('全部频道'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(ChoiceChip), matching: find.text('科技')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byType(ChoiceChip), matching: find.text('混合')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.descendant(of: find.byType(ChoiceChip), matching: find.text('科技')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('科技知乎文章'), findsOneWidget);
+    expect(find.text('科技B站视频'), findsOneWidget);
+    expect(find.text('财经知乎想法'), findsNothing);
+
+    await tester.tap(
+      find.descendant(of: find.byType(ChoiceChip), matching: find.text('B站')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('科技B站视频'), findsOneWidget);
+    expect(find.text('科技知乎文章'), findsNothing);
+    expect(find.text('随机漫游'), findsNothing);
+  });
 }

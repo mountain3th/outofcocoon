@@ -6,8 +6,11 @@ import '../core/feed_mix.dart';
 import '../data/models.dart';
 import 'item_tile.dart';
 
-/// Shared home feed browser: platform chips + type chips, source-round-robin
-/// mixed flow and a "换一批" random roam block.
+/// Shared home feed browser:
+/// 1. topic channel chips (primary classification)
+/// 2. platform chips (secondary filter)
+/// 3. content type chips
+/// plus source-round-robin mixed flow and a "换一批" random roam block.
 class FeedMixView extends StatefulWidget {
   const FeedMixView({super.key, required this.items, required this.onOpenUrl});
 
@@ -19,6 +22,7 @@ class FeedMixView extends StatefulWidget {
 }
 
 class _FeedMixViewState extends State<FeedMixView> {
+  String? _channel;
   SubscriptionPlatform? _platform;
   ItemType? _type;
   List<ReadHubItem> _roam = const [];
@@ -34,29 +38,64 @@ class _FeedMixViewState extends State<FeedMixView> {
   void didUpdateWidget(covariant FeedMixView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.items != widget.items) {
+      final channels = _availableChannels;
+      if (_channel != null && !channels.contains(_channel)) _channel = null;
+      if (!_availableTypes.contains(_type)) _type = null;
       _refreshRoam();
     }
   }
 
-  List<ReadHubItem> get _platformFiltered =>
-      applyFeedFilters(widget.items, platform: _platform, type: _type);
+  List<String> get _availableChannels {
+    final channels = <String>{};
+    for (final item in widget.items) {
+      final channel = item.channel.trim();
+      channels.add(channel.isEmpty ? '未分类' : channel);
+    }
+    final list = channels.toList();
+    list.sort((a, b) {
+      if (a == '未分类') return 1;
+      if (b == '未分类') return -1;
+      return a.compareTo(b);
+    });
+    return list;
+  }
+
+  List<ReadHubItem> get _filteredItems => applyFeedFilters(
+    widget.items,
+    channel: _channel,
+    platform: _platform,
+    type: _type,
+  );
 
   List<ItemType> get _availableTypes {
     final types = <ItemType>{};
     for (final item in widget.items) {
-      if (_platform == null || platformForItem(item) == _platform) {
-        types.add(item.type);
-      }
+      if (_channel != null && item.channel != _channel) continue;
+      if (_platform != null && platformForItem(item) != _platform) continue;
+      types.add(item.type);
     }
     return ItemType.values.where(types.contains).toList(growable: false);
   }
 
   void _refreshRoam() {
-    final all = applyFeedFilters(widget.items, platform: null, type: _type);
+    final all = applyFeedFilters(
+      widget.items,
+      channel: _channel,
+      platform: null,
+      type: _type,
+    );
     final count = all.length <= 1 ? 0 : min(3, all.length - 1);
     _roam = count == 0
         ? const []
         : pickRoamItems(all, count: count, random: _random);
+  }
+
+  void _selectChannel(String? channel) {
+    setState(() {
+      _channel = channel;
+      if (!_availableTypes.contains(_type)) _type = null;
+      _refreshRoam();
+    });
   }
 
   void _selectPlatform(SubscriptionPlatform? platform) {
@@ -82,8 +121,9 @@ class _FeedMixViewState extends State<FeedMixView> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
+    final channels = _availableChannels;
     final types = _availableTypes;
-    final base = _platformFiltered;
+    final base = _filteredItems;
     final mixed = _platform == null;
     final roamKeys = mixed
         ? _roam.map((item) => item.id.isNotEmpty ? item.id : item.url).toSet()
@@ -97,6 +137,15 @@ class _FeedMixViewState extends State<FeedMixView> {
               .toList(growable: false)
         : base;
 
+    final titleParts = <String>[
+      if (_channel != null) _channel! else '全部频道',
+      _platform?.label ?? '混合',
+      if (_type != null) _type!.label,
+    ];
+    final title = _channel == null && _platform == null && _type == null
+        ? '今日混合'
+        : titleParts.join(' · ');
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -104,14 +153,35 @@ class _FeedMixViewState extends State<FeedMixView> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              _PlatformChip(
+              _Chip(
+                label: '全部频道',
+                selected: _channel == null,
+                onSelected: () => _selectChannel(null),
+              ),
+              for (final channel in channels) ...[
+                const SizedBox(width: 8),
+                _Chip(
+                  label: channel,
+                  selected: _channel == channel,
+                  onSelected: () => _selectChannel(channel),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _Chip(
                 label: '混合',
                 selected: _platform == null,
                 onSelected: () => _selectPlatform(null),
               ),
               for (final platform in SubscriptionPlatform.values) ...[
                 const SizedBox(width: 8),
-                _PlatformChip(
+                _Chip(
                   label: platform.label,
                   selected: _platform == platform,
                   onSelected: () => _selectPlatform(platform),
@@ -126,14 +196,14 @@ class _FeedMixViewState extends State<FeedMixView> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _TypeChip(
+                _Chip(
                   label: '全部形态',
                   selected: _type == null,
                   onSelected: () => _selectType(null),
                 ),
                 for (final type in types) ...[
                   const SizedBox(width: 8),
-                  _TypeChip(
+                  _Chip(
                     label: type.label,
                     selected: _type == type,
                     onSelected: () => _selectType(type),
@@ -175,13 +245,12 @@ class _FeedMixViewState extends State<FeedMixView> {
         const SizedBox(height: 16),
         Row(
           children: [
-            Text(
-              mixed
-                  ? (_type == null && base.length > 1
-                        ? '今日混合'
-                        : (_type?.label ?? '今日混合'))
-                  : '${_platform!.label} · ${_type?.label ?? '全部'}',
-              style: theme.textTheme.titleMedium,
+            Flexible(
+              child: Text(
+                title,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium,
+              ),
             ),
             if (mixed && _type == null && mainItems.length > 1)
               Padding(
@@ -220,29 +289,8 @@ class _FeedMixViewState extends State<FeedMixView> {
   }
 }
 
-class _PlatformChip extends StatelessWidget {
-  const _PlatformChip({
-    required this.label,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onSelected(),
-    );
-  }
-}
-
-class _TypeChip extends StatelessWidget {
-  const _TypeChip({
+class _Chip extends StatelessWidget {
+  const _Chip({
     required this.label,
     required this.selected,
     required this.onSelected,

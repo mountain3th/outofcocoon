@@ -10,6 +10,7 @@ export interface StoredItem {
   type: ItemType;
   sourceKey: string;
   sourceName: string;
+  channel: string;
   author: string;
   title: string;
   url: string;
@@ -34,6 +35,7 @@ interface ItemRow {
   type: string;
   source_key: string;
   source_name: string;
+  channel: string;
   author: string;
   title: string;
   url: string;
@@ -57,6 +59,7 @@ interface SubscriptionRow {
   platform: string;
   name: string;
   identifier: string;
+  channel: string;
   sources: string;
   include_types: string;
   enabled: number;
@@ -71,6 +74,7 @@ function toItem(row: ItemRow): StoredItem {
     type: row.type as ItemType,
     sourceKey: row.source_key,
     sourceName: row.source_name,
+    channel: row.channel || '未分类',
     author: row.author,
     title: row.title,
     url: row.url,
@@ -98,6 +102,7 @@ function toSubscription(row: SubscriptionRow): Subscription {
     platform: row.platform as Platform,
     name: row.name,
     identifier: row.identifier,
+    channel: row.channel || '未分类',
     sources: row.sources.split(',').filter(Boolean) as SubscriptionSource[],
     includeTypes: row.include_types.split(',').filter(Boolean) as ItemType[],
     enabled: row.enabled === 1,
@@ -113,7 +118,7 @@ export class Store {
     this.db.close();
   }
 
-  upsertItem(item: NormalizedItem, seenAt: string): 'inserted' | 'updated' {
+  upsertItem(item: NormalizedItem, seenAt: string, channel = '未分类'): 'inserted' | 'updated' {
     const existing = this.db.prepare('SELECT id FROM items WHERE canonical_url = ?').get(item.canonicalUrl) as
       | { id: string }
       | undefined;
@@ -123,7 +128,7 @@ export class Store {
         .prepare(
           `UPDATE items SET
              title = ?, excerpt = ?, content_text = ?, published_at = ?,
-             source_key = ?, source_name = ?, author = ?, url = ?, type = ?
+             source_key = ?, source_name = ?, channel = ?, author = ?, url = ?, type = ?
            WHERE canonical_url = ?`,
         )
         .run(
@@ -133,6 +138,7 @@ export class Store {
           item.publishedAt,
           item.sourceKey,
           item.sourceName,
+          channel,
           item.author,
           item.url,
           item.type,
@@ -144,9 +150,9 @@ export class Store {
     this.db
       .prepare(
         `INSERT INTO items (
-           id, canonical_url, type, source_key, source_name, author, title, url,
+           id, canonical_url, type, source_key, source_name, channel, author, title, url,
            excerpt, content_text, published_at, first_seen_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         item.id,
@@ -154,6 +160,7 @@ export class Store {
         item.type,
         item.sourceKey,
         item.sourceName,
+        channel,
         item.author,
         item.title,
         item.url,
@@ -265,14 +272,15 @@ export class Store {
     this.db
       .prepare(
         `INSERT INTO subscriptions
-           (id, platform, name, identifier, sources, include_types, enabled, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (id, platform, name, identifier, channel, sources, include_types, enabled, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
         input.platform,
         input.name,
         input.identifier,
+        input.channel || '未分类',
         input.sources.join(','),
         input.includeTypes.join(','),
         input.enabled ? 1 : 0,
@@ -289,8 +297,8 @@ export class Store {
     const now = new Date().toISOString();
     const statement = this.db.prepare(
       `INSERT OR IGNORE INTO subscriptions
-         (id, platform, name, identifier, sources, include_types, enabled, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, platform, name, identifier, channel, sources, include_types, enabled, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     this.db.exec('BEGIN');
     try {
@@ -301,6 +309,7 @@ export class Store {
           input.platform,
           input.name,
           input.identifier,
+          input.channel || '未分类',
           input.sources.join(','),
           input.includeTypes.join(','),
           input.enabled ? 1 : 0,
@@ -319,20 +328,21 @@ export class Store {
 
   updateSubscription(
     id: string,
-    patch: { name?: string; includeTypes?: ItemType[]; enabled?: boolean },
+    patch: { name?: string; channel?: string; includeTypes?: ItemType[]; enabled?: boolean },
   ): Subscription | null {
     const current = this.getSubscription(id);
     if (!current) return null;
     const next = {
       name: patch.name ?? current.name,
+      channel: patch.channel ?? current.channel,
       includeTypes: patch.includeTypes ?? current.includeTypes,
       enabled: patch.enabled ?? current.enabled,
     };
     this.db
       .prepare(
-        `UPDATE subscriptions SET name = ?, include_types = ?, enabled = ?, updated_at = ? WHERE id = ?`,
+        `UPDATE subscriptions SET name = ?, channel = ?, include_types = ?, enabled = ?, updated_at = ? WHERE id = ?`,
       )
-      .run(next.name, next.includeTypes.join(','), next.enabled ? 1 : 0, new Date().toISOString(), id);
+      .run(next.name, next.channel, next.includeTypes.join(','), next.enabled ? 1 : 0, new Date().toISOString(), id);
     return this.getSubscription(id);
   }
 
@@ -347,6 +357,15 @@ export class Store {
     const result = this.db
       .prepare(`DELETE FROM items WHERE source_key IN (${placeholders})`)
       .run(...keys);
+    return Number(result.changes);
+  }
+
+  updateItemsChannelBySourceKeys(keys: string[], channel: string): number {
+    if (keys.length === 0) return 0;
+    const placeholders = keys.map(() => '?').join(',');
+    const result = this.db
+      .prepare(`UPDATE items SET channel = ? WHERE source_key IN (${placeholders})`)
+      .run(channel, ...keys);
     return Number(result.changes);
   }
 

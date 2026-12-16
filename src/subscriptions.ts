@@ -92,6 +92,7 @@ export interface Subscription {
   platform: Platform;
   name: string;
   identifier: string;
+  channel: string;
   sources: SubscriptionSource[];
   includeTypes: ItemType[];
   enabled: boolean;
@@ -103,6 +104,7 @@ export interface SubscriptionInput {
   platform: Platform;
   name: string;
   identifier: string;
+  channel: string;
   sources: SubscriptionSource[];
   includeTypes: ItemType[];
   enabled: boolean;
@@ -173,6 +175,7 @@ const createSchema = z.object({
   platform: z.enum(PLATFORMS),
   name: z.string().trim().min(1).max(80),
   identifier: z.string().trim().min(1).max(500),
+  channel: z.string().trim().max(40).optional(),
   sources: z.array(z.string().trim().min(1)).min(1).max(4).optional(),
   includeTypes: z.array(itemTypeSchema).max(10).optional(),
   enabled: z.boolean().default(true),
@@ -224,6 +227,7 @@ export function normalizeSubscriptionInput(raw: unknown): SubscriptionInput {
     platform,
     name: parsed.name,
     identifier: resolved.identifier,
+    channel: parsed.channel && parsed.channel.length > 0 ? parsed.channel : '未分类',
     sources: sources as SubscriptionSource[],
     includeTypes,
     enabled: parsed.enabled,

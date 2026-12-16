@@ -36,6 +36,7 @@ function toApiItem(item: StoredItem): Record<string, unknown> {
     type: item.type,
     author: item.author,
     source: item.sourceName,
+    channel: item.channel,
     excerpt: item.excerpt,
     published_at: item.publishedAt,
     first_seen_at: item.firstSeenAt,
@@ -185,12 +186,26 @@ export function createHttpServer(service: ReadHubService, env: Env, log: Logger 
       const subscriptionMatch = url.pathname.match(/^\/api\/v1\/subscriptions\/([^/]+)$/);
       if (subscriptionMatch && method === 'PATCH') {
         const body = await readJsonBody(req);
-        if (!body || typeof body !== 'object' || typeof (body as { enabled?: unknown }).enabled !== 'boolean') {
-          throw new BadRequestError('enabled must be a boolean');
+        if (!body || typeof body !== 'object') {
+          throw new BadRequestError('body must be an object');
         }
-        const subscription = service.setSubscriptionEnabled(
+        const patch: { enabled?: boolean; channel?: string } = {};
+        const raw = body as { enabled?: unknown; channel?: unknown };
+        if (raw.enabled !== undefined) {
+          if (typeof raw.enabled !== 'boolean') throw new BadRequestError('enabled must be a boolean');
+          patch.enabled = raw.enabled;
+        }
+        if (raw.channel !== undefined) {
+          if (typeof raw.channel !== 'string') throw new BadRequestError('channel must be a string');
+          const channel = raw.channel.trim().slice(0, 40);
+          patch.channel = channel.length > 0 ? channel : '未分类';
+        }
+        if (patch.enabled === undefined && patch.channel === undefined) {
+          throw new BadRequestError('enabled or channel is required');
+        }
+        const subscription = service.updateSubscription(
           decodeURIComponent(subscriptionMatch[1] ?? ''),
-          (body as { enabled: boolean }).enabled,
+          patch,
         );
         if (!subscription) {
           sendJson(res, 404, { error: 'subscription not found' });

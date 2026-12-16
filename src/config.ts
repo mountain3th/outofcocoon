@@ -18,6 +18,7 @@ export type ItemType = 'answer' | 'article' | 'pin' | 'question' | 'video' | 'dy
 export interface AuthorConfig {
   name: string;
   zhihuId: string;
+  channel: string;
   sources: SourceKind[];
   includeTypes: ItemType[];
   enabled: boolean;
@@ -26,6 +27,7 @@ export interface AuthorConfig {
 export interface ExtraFeed {
   name: string;
   url: string;
+  channel: string;
 }
 
 export interface AppConfig {
@@ -115,12 +117,14 @@ const authorSchema = z.object({
     .min(1, 'author.zhihuId is required')
     .regex(/^[A-Za-z0-9_-]+$/, 'author.zhihuId may only contain letters, digits, _ and -'),
   sources: z.array(sourceSchema).min(1).default(['activities']),
+  channel: z.string().trim().min(1).max(40).default('未分类'),
   includeTypes: z.array(itemTypeSchema).min(1).default(['answer', 'article', 'pin']),
   enabled: z.boolean().default(true),
 });
 
 const extraFeedSchema = z.object({
   name: z.string().min(1),
+  channel: z.string().trim().min(1).max(40).default('未分类'),
   url: z.string().refine((value) => {
     try {
       const url = new URL(value);

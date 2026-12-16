@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS items (
   type TEXT NOT NULL,
   source_key TEXT NOT NULL,
   source_name TEXT NOT NULL,
+  channel TEXT NOT NULL DEFAULT '未分类',
   author TEXT NOT NULL,
   title TEXT NOT NULL,
   url TEXT NOT NULL,
@@ -33,6 +34,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   platform TEXT NOT NULL,
   name TEXT NOT NULL,
   identifier TEXT NOT NULL,
+  channel TEXT NOT NULL DEFAULT '未分类',
   sources TEXT NOT NULL,
   include_types TEXT NOT NULL DEFAULT '',
   enabled INTEGER NOT NULL DEFAULT 1,
@@ -47,6 +49,13 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 `;
 
+function ensureColumn(db: DatabaseSync, table: string, column: string, definition: string): void {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name?: string }>;
+  if (!columns.some((entry) => entry.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
 export function openDatabase(file: string): DatabaseSync {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
@@ -54,5 +63,7 @@ export function openDatabase(file: string): DatabaseSync {
   db.exec('PRAGMA foreign_keys = ON');
   db.exec('PRAGMA busy_timeout = 5000');
   db.exec(SCHEMA);
+  ensureColumn(db, 'items', 'channel', "TEXT NOT NULL DEFAULT '未分类'");
+  ensureColumn(db, 'subscriptions', 'channel', "TEXT NOT NULL DEFAULT '未分类'");
   return db;
 }

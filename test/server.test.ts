@@ -214,6 +214,15 @@ test('api manages subscriptions', async () => {
     const patched = (await patch.json()) as { subscription: { enabled: boolean } };
     assert.equal(patched.subscription.enabled, false);
 
+    const channelPatch = await fetch(`${ctx.base}/api/v1/subscriptions/${id}`, {
+      method: 'PATCH',
+      headers: auth,
+      body: JSON.stringify({ channel: ' 科技 ' }),
+    });
+    assert.equal(channelPatch.status, 200);
+    const channelBody = (await channelPatch.json()) as { subscription: { channel: string } };
+    assert.equal(channelBody.subscription.channel, '科技');
+
     const remove = await fetch(`${ctx.base}/api/v1/subscriptions/${id}`, {
       method: 'DELETE',
       headers: auth,
