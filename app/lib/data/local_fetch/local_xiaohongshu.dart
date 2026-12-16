@@ -308,6 +308,82 @@ class XiaohongshuClient {
     }
   }
 
+  List<String> _extractNoteImages(
+    Map<dynamic, dynamic> note,
+    Map<dynamic, dynamic> card,
+  ) {
+    final out = <String>[];
+    final seen = <String>{};
+    void addUrl(dynamic raw) {
+      var url = raw?.toString().trim() ?? '';
+      if (url.isEmpty || url.startsWith('data:')) return;
+      if (url.startsWith('//')) url = 'https:$url';
+      if (url.startsWith('http://')) {
+        url = 'https://${url.substring('http://'.length)}';
+      }
+      if (!url.startsWith('https://')) return;
+      if (seen.add(url)) out.add(url);
+    }
+
+    void addFrom(dynamic raw) {
+      final value = _unwrap(raw);
+      if (value is String) {
+        addUrl(value);
+        return;
+      }
+      if (value is! Map) return;
+      for (final key in [
+        'urlDefault',
+        'url_default',
+        'url',
+        'urlPre',
+        'url_pre',
+        'cover',
+        'src',
+      ]) {
+        final candidate = value[key];
+        if (candidate is String && candidate.trim().isNotEmpty) {
+          addUrl(candidate);
+          return;
+        }
+      }
+      final infoList = _unwrap(value['infoList'] ?? value['info_list']);
+      if (infoList is List) {
+        for (final info in infoList) {
+          final unwrapped = _unwrap(info);
+          if (unwrapped is Map) {
+            for (final key in ['url', 'urlDefault', 'urlPre']) {
+              final candidate = unwrapped[key];
+              if (candidate is String && candidate.trim().isNotEmpty) {
+                addUrl(candidate);
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    for (final source in [note, card]) {
+      for (final key in ['imageList', 'image_list', 'images']) {
+        final list = _unwrap(source[key]);
+        if (list is List) {
+          for (final item in list) {
+            addFrom(item);
+          }
+        }
+      }
+      addFrom(source['cover'] ?? source['image']);
+      final video = _unwrap(source['video']);
+      if (video is Map) {
+        addFrom(video['image'] ?? video['cover'] ?? video['firstFrame']);
+        final image = _unwrap(video['image']);
+        if (image is Map) addFrom(image);
+      }
+    }
+    return out;
+  }
+
   FeedItem? _noteToFeedItem(Map<dynamic, dynamic> note, String? nickname) {
     final card = _unwrap(note['noteCard']);
     if (card is! Map) return null;
@@ -348,11 +424,14 @@ class XiaohongshuClient {
     } else if (rawTime != null) {
       publishedAt = DateTime.tryParse(rawTime.toString());
     }
+    final images = _extractNoteImages(note, card);
+    final body = desc.isNotEmpty ? desc : title;
+    final imagesHtml = images.map((url) => '<img src="$url">').join();
     return FeedItem(
       title: title.isNotEmpty ? title : snippet(desc, 100),
       link: 'https://www.xiaohongshu.com/explore/$id',
       author: author,
-      content: desc.isNotEmpty ? desc : title,
+      content: imagesHtml.isEmpty ? body : '$body$imagesHtml',
       guid: id,
       publishedAt: publishedAt,
     );

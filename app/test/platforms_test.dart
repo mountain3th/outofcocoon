@@ -181,7 +181,7 @@ void main() {
         client: MockClient((request) async {
           expect(request.headers['Cookie'], contains('web_session='));
           return http.Response(
-            '<html><script>window.__INITIAL_STATE__={"user":{"userPageData":{"nickname":"测试小红薯"},"notes":[[{"noteCard":{"noteId":"note1","displayTitle":"小红书标题","desc":"笔记内容","user":{"nickname":"作者"},"time":1797000000000}}]]}};</script></html>',
+            '<html><script>window.__INITIAL_STATE__={"user":{"userPageData":{"nickname":"测试小红薯"},"notes":[[{"noteCard":{"noteId":"note1","displayTitle":"小红书标题","desc":"笔记内容","user":{"nickname":"作者"},"time":1797000000000,"imageList":[{"urlDefault":"https://sns-img.xhscdn.com/a.jpg"}],"cover":{"urlPre":"//sns-img.xhscdn.com/b.jpg"}}}]]}};</script></html>',
             200,
             headers: {'content-type': 'text/html; charset=utf-8'},
           );
@@ -194,11 +194,28 @@ void main() {
     expect(result.feedTitle, '测试小红薯');
     expect(result.items, hasLength(1));
     expect(result.items.first.title, '小红书标题');
-    expect(result.items.first.content, '笔记内容');
+    expect(result.items.first.content, contains('笔记内容'));
+    expect(
+      result.items.first.content,
+      contains('https://sns-img.xhscdn.com/a.jpg'),
+    );
+    expect(
+      result.items.first.content,
+      contains('https://sns-img.xhscdn.com/b.jpg'),
+    );
     expect(
       result.items.first.link,
       'https://www.xiaohongshu.com/explore/note1',
     );
+    final mapped = mapScrapedItem(
+      result.items.first,
+      sourceName: '作者',
+      now: DateTime.utc(2026, 12, 16),
+    );
+    expect(mapped!.images, [
+      'https://sns-img.xhscdn.com/a.jpg',
+      'https://sns-img.xhscdn.com/b.jpg',
+    ]);
   });
 
   test('xiaoyuzhou client parses podcast episodes', () async {
@@ -657,5 +674,29 @@ void main() {
       {'id': '2803301701', 'text': '人民日报', 'href': '/u/2803301701'},
     ], '人民日报');
     expect(match?.uid, '2803301701');
+  });
+
+  test('finds Weibo user in mobile search API payload', () {
+    final payload = {
+      'ok': 1,
+      'data': {
+        'cards': [
+          {
+            'card_group': [
+              {
+                'user': {'id': 123456789, 'screen_name': '其他用户'},
+              },
+              {
+                'user': {'id': 2803301701, 'screen_name': '人民日报'},
+              },
+            ],
+          },
+        ],
+      },
+    };
+    final match = findWeiboUserInPayload(payload, '人民日报');
+    expect(match?.uid, '2803301701');
+    expect(match?.name, '人民日报');
+    expect(findWeiboUserInPayload(payload, '不存在'), isNull);
   });
 }

@@ -46,3 +46,50 @@ WeiboUserMatch? findWeiboUserFromCards(List<dynamic> cards, String query) {
   }
   return null;
 }
+
+/// Finds a user by screen name in a Weibo mobile search API JSON payload.
+WeiboUserMatch? findWeiboUserInPayload(dynamic payload, String query) {
+  final target = query.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
+  if (target.isEmpty) return null;
+  WeiboUserMatch? containsMatch;
+  var visited = 0;
+  bool visit(dynamic node, int depth) {
+    if (node == null || depth > 10 || visited > 4000) return false;
+    visited++;
+    if (node is List) {
+      for (final child in node) {
+        if (visit(child, depth + 1)) return true;
+      }
+      return false;
+    }
+    if (node is! Map) return false;
+    final name =
+        node['screen_name']?.toString().trim() ??
+        node['nickname']?.toString().trim() ??
+        '';
+    final id =
+        node['id']?.toString().trim() ??
+        node['idstr']?.toString().trim() ??
+        node['uid']?.toString().trim() ??
+        '';
+    if (name.isNotEmpty && RegExp(r'^\d{5,}$').hasMatch(id)) {
+      final normalized = name.replaceFirst(RegExp(r'^@'), '').toLowerCase();
+      final match = WeiboUserMatch(uid: id, name: name);
+      if (normalized == target) {
+        containsMatch = match;
+        return true;
+      }
+      if (containsMatch == null &&
+          (normalized.contains(target) || target.contains(normalized))) {
+        containsMatch = match;
+      }
+    }
+    for (final value in node.values) {
+      if (visit(value, depth + 1)) return true;
+    }
+    return false;
+  }
+
+  visit(payload, 0);
+  return containsMatch;
+}

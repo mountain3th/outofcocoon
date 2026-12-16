@@ -27,6 +27,7 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
   InAppWebViewController? _controller;
   Timer? _poll;
   DateTime? _deadline;
+  bool _cookiesReady = false;
   bool _resolving = false;
   bool _pageLoading = true;
   bool _finished = false;
@@ -38,18 +39,24 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
   @override
   void initState() {
     super.initState();
-    _injectCookies();
-    _deadline = DateTime.now().add(const Duration(seconds: 25));
-    _poll = Timer.periodic(
-      const Duration(milliseconds: 800),
-      (_) => _tryResolve(),
-    );
+    _prepare();
   }
 
   @override
   void dispose() {
     _poll?.cancel();
     super.dispose();
+  }
+
+  Future<void> _prepare() async {
+    await _injectCookies();
+    if (!mounted) return;
+    _deadline = DateTime.now().add(const Duration(seconds: 25));
+    setState(() => _cookiesReady = true);
+    _poll = Timer.periodic(
+      const Duration(milliseconds: 800),
+      (_) => _tryResolve(),
+    );
   }
 
   Future<void> _injectCookies() async {
@@ -63,6 +70,7 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
         'https://weibo.com/',
         'https://passport.weibo.com/',
       ]) {
+        final domain = url.contains('weibo.cn') ? '.weibo.cn' : '.weibo.com';
         for (final pair in pairs.entries) {
           try {
             await manager.setCookie(
@@ -70,7 +78,7 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
               name: pair.key,
               value: pair.value,
               path: '/',
-              domain: url.contains('weibo.cn') ? '.weibo.cn' : '.weibo.com',
+              domain: domain,
             );
           } catch (_) {}
         }
@@ -79,29 +87,47 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
   }
 
   Future<void> _tryResolve() async {
-    if (_finished || _resolving) return;
+    if (_finished || _resolving || !_cookiesReady) return;
     final controller = _controller;
     if (controller == null) return;
     if (DateTime.now().isAfter(_deadline!)) {
       _poll?.cancel();
       if (mounted) {
-        setState(() => _message = '未解析到该微博用户名，请确认页面已登录并能打开用户主页，然后点右上角重试。');
+        setState(() => _message = '未解析到该微博用户名，请确认已登录微博并能打开用户主页，然后点右上角重试。');
       }
       return;
     }
     _resolving = true;
     try {
+      final queryJson = jsonEncode(widget.query);
       final raw = await controller.evaluateJavascript(
-        source: r'''
+        source:
+            '''
 (function() {
   try {
+    var q = $queryJson;
+    if (!window.__wbLookupStarted) {
+      window.__wbLookupStarted = true;
+      var url = '/api/container/getIndex?containerid=' +
+        encodeURIComponent('100103type=3&q=' + q);
+      fetch(url, {
+        credentials: 'include',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          'MWeibo-Pwa': '1',
+          'Accept': 'application/json, text/plain, */*'
+        }
+      }).then(function(r) { return r.text(); })
+        .then(function(t) { window.__wbLookup = { status: 1, body: t }; })
+        .catch(function(e) { window.__wbLookup = { status: -1, error: String(e) }; });
+    }
     var cards = [];
     var seen = {};
     var anchors = document.querySelectorAll('a[href*="/u/"],a[href*="/profile/"]');
     for (var i = 0; i < anchors.length; i++) {
       var a = anchors[i];
       var href = a.getAttribute('href') || '';
-      var m = href.match(/(?:\/u\/|\/profile\/)(\d{5,})/);
+      var m = href.match(/(?:\\/u\\/|\\/profile\\/)(\\d{5,})/);
       if (!m) continue;
       var id = m[1];
       if (seen[id]) continue;
@@ -115,7 +141,11 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
       }
       cards.push({ id: id, href: href, text: text.slice(0, 500) });
     }
-    return JSON.stringify({ url: window.location.href, cards: cards });
+    return JSON.stringify({
+      url: window.location.href,
+      cards: cards,
+      lookup: window.__wbLookup || null
+    });
   } catch (e) { return ""; }
 })()
 ''',
@@ -127,31 +157,39 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
         decoded = raw;
       }
       if (decoded is Map) {
-        String? uid;
+        WeiboUserMatch? match;
         final pageUrl = decoded['url']?.toString() ?? '';
-        uid = extractWeiboUidFromUrl(pageUrl);
-        if (uid == null) {
-          final cards = decoded['cards'];
-          if (cards is List) {
-            final match = findWeiboUserFromCards(
-              List<dynamic>.from(cards),
-              widget.query,
-            );
-            uid = match?.uid;
+        final uidFromUrl = extractWeiboUidFromUrl(pageUrl);
+        if (uidFromUrl != null) {
+          match = WeiboUserMatch(uid: uidFromUrl);
+        }
+        if (match == null) {
+          final lookup = decoded['lookup'];
+          if (lookup is Map &&
+              lookup['status'] == 1 &&
+              lookup['body'] is String) {
+            try {
+              final payload = jsonDecode(lookup['body'] as String);
+              match = findWeiboUserInPayload(payload, widget.query);
+            } catch (_) {}
           }
         }
-        if (uid != null) {
+        if (match == null && decoded['cards'] is List) {
+          match = findWeiboUserFromCards(
+            List<dynamic>.from(decoded['cards'] as List),
+            widget.query,
+          );
+        }
+        if (match != null) {
           await _saveCookies();
           _finished = true;
           _poll?.cancel();
-          if (mounted) {
-            Navigator.of(context).pop(WeiboUserMatch(uid: uid));
-          }
+          if (mounted) Navigator.of(context).pop(match);
           return;
         }
       }
     } catch (_) {
-      // Keep polling while the page loads.
+      // Keep polling while the page loads / fetch completes.
     } finally {
       _resolving = false;
     }
@@ -219,31 +257,38 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
         child: Column(
           children: [
             Expanded(
-              child: Stack(
-                children: [
-                  InAppWebView(
-                    initialUrlRequest: URLRequest(url: WebUri(_profileUrl)),
-                    initialSettings: InAppWebViewSettings(
-                      userAgent: weiboMobileUserAgent,
-                      javaScriptEnabled: true,
-                      domStorageEnabled: true,
-                      databaseEnabled: true,
-                      thirdPartyCookiesEnabled: true,
-                      supportZoom: true,
-                      useHybridComposition: true,
-                    ),
-                    onWebViewCreated: (controller) => _controller = controller,
-                    onLoadStart: (controller, url) {
-                      if (mounted) setState(() => _pageLoading = true);
-                    },
-                    onLoadStop: (controller, url) {
-                      if (mounted) setState(() => _pageLoading = false);
-                      _tryResolve();
-                    },
-                  ),
-                  if (_pageLoading) const LinearProgressIndicator(minHeight: 2),
-                ],
-              ),
+              child: _cookiesReady
+                  ? Stack(
+                      children: [
+                        InAppWebView(
+                          initialUrlRequest: URLRequest(
+                            url: WebUri(_profileUrl),
+                          ),
+                          initialSettings: InAppWebViewSettings(
+                            userAgent: weiboMobileUserAgent,
+                            javaScriptEnabled: true,
+                            domStorageEnabled: true,
+                            databaseEnabled: true,
+                            thirdPartyCookiesEnabled: true,
+                            supportZoom: true,
+                            useHybridComposition: true,
+                          ),
+                          onWebViewCreated: (controller) {
+                            _controller = controller;
+                          },
+                          onLoadStart: (controller, url) {
+                            if (mounted) setState(() => _pageLoading = true);
+                          },
+                          onLoadStop: (controller, url) {
+                            if (mounted) setState(() => _pageLoading = false);
+                            _tryResolve();
+                          },
+                        ),
+                        if (_pageLoading)
+                          const LinearProgressIndicator(minHeight: 2),
+                      ],
+                    )
+                  : const Center(child: CircularProgressIndicator()),
             ),
             Container(
               width: double.infinity,
