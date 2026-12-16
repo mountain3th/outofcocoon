@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:out_of_cocoon/core/cookie_utils.dart';
 import 'package:out_of_cocoon/core/profile_url.dart';
+import 'package:out_of_cocoon/core/xiaohongshu_search.dart';
 import 'package:out_of_cocoon/core/text_match.dart';
 import 'package:out_of_cocoon/data/cookie_validator.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_bilibili.dart';
@@ -53,6 +54,22 @@ void main() {
           'https://www.douban.com/people/ahbei/',
         ),
         'ahbei',
+      );
+      expect(
+        resolveLocalIdentifier(SubscriptionPlatform.xiaohongshu, '123456789'),
+        '123456789',
+      );
+      expect(
+        resolveLocalIdentifier(
+          SubscriptionPlatform.xiaohongshu,
+          'https://www.xiaohongshu.com/user/profile/5ff0e6500000000001008400',
+        ),
+        '5ff0e6500000000001008400',
+      );
+      expect(
+        () =>
+            resolveLocalIdentifier(SubscriptionPlatform.xiaohongshu, 'bad id'),
+        throwsArgumentError,
       );
       expect(
         () => resolveLocalIdentifier(SubscriptionPlatform.weibo, 'abc'),
@@ -560,5 +577,49 @@ void main() {
     expect(result.result.items, hasLength(2));
     expect(result.meta['pagesFetched'], 2);
     expect(requests, 2);
+  });
+
+  test('finds Xiaohongshu profile from search userLists by red id', () {
+    final lists = [
+      {
+        'userInfo': {
+          'userId': '5ff0e6500000000001008400',
+          'redId': '123456789',
+          'nickname': '测试小红薯',
+          'xsecToken': 'token-abc',
+        },
+      },
+      {
+        'userId': '5ff0e6500000000001008401',
+        'redId': '987654321',
+        'nickname': '另一个人',
+      },
+    ];
+    final match = findXiaohongshuUser(lists, '123456789');
+    expect(match, isNotNull);
+    expect(match!.userId, '5ff0e6500000000001008400');
+    expect(match.name, '测试小红薯');
+    expect(match.xsecToken, 'token-abc');
+    expect(findXiaohongshuUser(lists, 'not-found'), isNull);
+  });
+
+  test('finds Xiaohongshu profile from visible search result cards', () {
+    final match = findXiaohongshuUserFromCards([
+      {
+        'id': '5ff0e6500000000001008400',
+        'text': '测试小红薯\n小红书号：123456789',
+        'name': '测试小红薯',
+        'href': '/user/profile/5ff0e6500000000001008400?xsec_token=abc&xsec_source=pc_search',
+      },
+      {
+        'id': '5ff0e6500000000001008401',
+        'text': '别人\n小红书号：999',
+        'href': '/user/profile/5ff0e6500000000001008401',
+      },
+    ], '123456789');
+    expect(match?.userId, '5ff0e6500000000001008400');
+    expect(match?.name, '测试小红薯');
+    expect(match?.xsecToken, 'abc');
+    expect(findXiaohongshuUserFromCards(const [], '123456789'), isNull);
   });
 }

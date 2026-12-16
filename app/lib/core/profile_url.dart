@@ -10,6 +10,9 @@ class ProfileMatch {
 final _digits = RegExp(r'^\d+$');
 final _doubanId = RegExp(r'^[A-Za-z0-9_-]+$');
 final _hex24 = RegExp(r'^[0-9a-fA-F]{24}$');
+final _xiaohongshuRedId = RegExp(r'^[A-Za-z0-9_.-]{1,30}$');
+
+bool isXiaohongshuUserId(String value) => _hex24.hasMatch(value.trim());
 
 String? _weiboUidFromUrl(Uri uri, List<String> segments) {
   final host = uri.host.toLowerCase();
@@ -36,7 +39,7 @@ String? _xiaohongshuIdFromUrl(Uri uri, List<String> segments) {
   final profileIndex = segments.indexOf('profile');
   if (profileIndex >= 0 && profileIndex + 1 < segments.length) {
     final id = segments[profileIndex + 1];
-    if (_hex24.hasMatch(id)) return id;
+    if (_hex24.hasMatch(id) || _xiaohongshuRedId.hasMatch(id)) return id;
   }
   return null;
 }
@@ -237,8 +240,8 @@ String resolveLocalIdentifier(SubscriptionPlatform platform, String raw) {
     return trimmed;
   }
   if (platform == SubscriptionPlatform.xiaohongshu) {
-    if (!_hex24.hasMatch(trimmed)) {
-      throw ArgumentError('小红书用户 ID 必须是 24 位十六进制字符。');
+    if (!_hex24.hasMatch(trimmed) && !_xiaohongshuRedId.hasMatch(trimmed)) {
+      throw ArgumentError('请填写小红书号，或 24 位小红书主页 ID / 主页链接。');
     }
     return trimmed;
   }

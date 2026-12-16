@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../core/cookie_utils.dart';
+import '../../core/profile_url.dart';
 import 'local_http.dart';
 import 'local_models.dart';
 
@@ -82,6 +83,15 @@ class XiaohongshuClient {
 
   Future<FetchResult> fetchUserNotes(String userId) async {
     const route = 'xiaohongshu/notes';
+    if (!isXiaohongshuUserId(userId)) {
+      return FetchResult(
+        route: route,
+        source: 'local',
+        ok: false,
+        items: const [],
+        error: '小红书号需要先解析成主页 ID，请重新添加该订阅并填写小红书号或主页链接。',
+      );
+    }
     if (!hasXiaohongshuSessionCookie(cookie)) {
       return FetchResult(
         route: route,
@@ -157,7 +167,7 @@ class XiaohongshuClient {
       out.add({...node, 'noteCard': card});
       return;
     }
-    if (node['noteId'] != null &&
+    if ((node['noteId'] != null || node['id'] != null) &&
         (node['displayTitle'] != null ||
             node['desc'] != null ||
             node['title'] != null)) {
@@ -220,6 +230,7 @@ class XiaohongshuClient {
   }
 
   Future<String?> fetchProfileName(String userId) async {
+    if (!isXiaohongshuUserId(userId)) return null;
     if (cookie.trim().isEmpty) return null;
     try {
       final state = await _fetchInitialState(userId);

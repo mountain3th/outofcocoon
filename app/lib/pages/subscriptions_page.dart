@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../data/api_client.dart';
 import '../data/app_state.dart';
 import '../core/profile_url.dart';
+import '../core/xiaohongshu_search.dart';
 import '../data/models.dart';
+import 'xiaohongshu_resolve_page.dart';
 
 class SubscriptionsPage extends StatefulWidget {
   const SubscriptionsPage({super.key});
@@ -388,7 +390,7 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
     SubscriptionPlatform.zhihu => '主页 URL 或知乎 ID',
     SubscriptionPlatform.bilibili => '主页 URL 或 B站 UID',
     SubscriptionPlatform.weibo => '主页 URL 或微博 UID',
-    SubscriptionPlatform.xiaohongshu => '主页 URL 或小红书用户 ID',
+    SubscriptionPlatform.xiaohongshu => '小红书号 / 主页链接 / 用户 ID',
     SubscriptionPlatform.xiaoyuzhou => '播客链接或小宇宙 ID',
     SubscriptionPlatform.douban => '主页 URL 或豆瓣用户名',
     SubscriptionPlatform.rss => 'RSS URL',
@@ -453,7 +455,7 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
   }
 
   Future<void> _submit() async {
-    final identifier = _identifierController.text.trim();
+    var identifier = _identifierController.text.trim();
     if (identifier.isEmpty) {
       setState(() => _error = '主页 URL 或 ID 不能为空。');
       return;
@@ -465,6 +467,32 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
     });
     final state = AppScope.of(context);
     try {
+      if (_platform == SubscriptionPlatform.xiaohongshu) {
+        identifier = resolveLocalIdentifier(_platform, identifier);
+        if (!isXiaohongshuUserId(identifier)) {
+          if (!mounted) return;
+          final resolved = await Navigator.of(context)
+              .push<XiaohongshuUserMatch>(
+                MaterialPageRoute<XiaohongshuUserMatch>(
+                  builder: (_) => XiaohongshuResolvePage(query: identifier),
+                ),
+              );
+          if (!mounted) return;
+          if (resolved == null) {
+            setState(() {
+              _saving = false;
+              _error = '未能解析该小红书号，请确认页面已登录并搜索到用户主页后重试。';
+            });
+            return;
+          }
+          identifier = resolved.userId;
+          _identifierController.text = identifier;
+          if (_nameController.text.trim().isEmpty &&
+              resolved.name.trim().isNotEmpty) {
+            _nameController.text = resolved.name.trim();
+          }
+        }
+      }
       var name = _nameController.text.trim();
       if (name.isEmpty) {
         setState(() => _resolvingName = true);
