@@ -59,6 +59,7 @@ class _FeedMixViewState extends State<FeedMixView> {
   int _loadGeneration = 0;
   bool _headerVisible = true;
   double _lastScrollOffset = 0;
+  double _scrollDirectionDelta = 0;
 
   @override
   void initState() {
@@ -91,17 +92,27 @@ class _FeedMixViewState extends State<FeedMixView> {
     final position = controller.position;
     final offset = position.pixels;
     var nextHeaderVisible = _headerVisible;
+    final delta = offset - _lastScrollOffset;
+    _lastScrollOffset = offset;
     if (offset <= 24) {
+      _scrollDirectionDelta = 0;
       nextHeaderVisible = true;
-    } else {
-      final delta = offset - _lastScrollOffset;
-      if (delta > 6) {
+    } else if (delta != 0) {
+      // Accumulate sub-pixel / slow drag movements so the header still
+      // responds consistently to slow pulls in either direction.
+      if ((delta > 0 && _scrollDirectionDelta < 0) ||
+          (delta < 0 && _scrollDirectionDelta > 0)) {
+        _scrollDirectionDelta = 0;
+      }
+      _scrollDirectionDelta += delta;
+      if (_scrollDirectionDelta > 10) {
         nextHeaderVisible = false;
-      } else if (delta < -6) {
+        _scrollDirectionDelta = 0;
+      } else if (_scrollDirectionDelta < -8) {
         nextHeaderVisible = true;
+        _scrollDirectionDelta = 0;
       }
     }
-    _lastScrollOffset = offset;
     if (nextHeaderVisible != _headerVisible) {
       setState(() => _headerVisible = nextHeaderVisible);
     }
@@ -257,6 +268,46 @@ class _FeedMixViewState extends State<FeedMixView> {
     return '${time.year}-${time.month}-${time.day}';
   }
 
+  PopupMenuItem<String> _platformMenuItem(
+    BuildContext context, {
+    required String value,
+    required String label,
+    required bool selected,
+    required Color dotColor,
+  }) {
+    final theme = Theme.of(context);
+    return PopupMenuItem<String>(
+      value: value,
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                color: selected
+                    ? theme.colorScheme.onSurface
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          if (selected)
+            Icon(
+              Icons.check_rounded,
+              size: 18,
+              color: theme.colorScheme.primary,
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -328,28 +379,27 @@ class _FeedMixViewState extends State<FeedMixView> {
         ),
       );
     }
-    final dropdownItems = <DropdownMenuItem<String>>[
-      const DropdownMenuItem(value: 'all', child: Text('全部平台')),
+    final platformItems = <PopupMenuEntry<String>>[
+      _platformMenuItem(
+        context,
+        value: 'all',
+        label: '全部平台',
+        selected: _platform == null,
+        dotColor: theme.colorScheme.primary,
+      ),
       for (final platform in SubscriptionPlatform.values)
-        DropdownMenuItem(
+        _platformMenuItem(
+          context,
           value: platform.value,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: ReadHubTheme.platformColor(platform.label),
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 7),
-              Text(platform.label),
-            ],
-          ),
+          label: platform.label,
+          selected: _platform == platform,
+          dotColor: ReadHubTheme.platformColor(platform.label),
         ),
     ];
+    final selectedLabel = _platform?.label ?? '全部平台';
+    final selectedColor = _platform == null
+        ? theme.colorScheme.primary
+        : ReadHubTheme.platformColor(_platform!.label);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -363,40 +413,66 @@ class _FeedMixViewState extends State<FeedMixView> {
                   children: [
                     Row(
                       children: [
-                        Container(
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: theme.colorScheme.outlineVariant,
-                            ),
-                            borderRadius: BorderRadius.circular(10),
+                        PopupMenuButton<String>(
+                          key: const ValueKey('platform-filter-dropdown'),
+                          tooltip: '选择平台',
+                          initialValue: _platform?.value ?? 'all',
+                          position: PopupMenuPosition.under,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              key: const ValueKey('platform-filter-dropdown'),
-                              value: _platform?.value ?? 'all',
-                              isDense: true,
-                              borderRadius: BorderRadius.circular(12),
-                              icon: const Icon(
-                                Icons.expand_more_rounded,
-                                size: 20,
+                          color: theme.colorScheme.surfaceContainerHigh,
+                          surfaceTintColor: Colors.transparent,
+                          constraints: const BoxConstraints(minWidth: 168),
+                          onSelected: (value) {
+                            if (value == 'all') {
+                              _selectPlatformFilter(null);
+                            } else {
+                              _selectPlatformFilter(
+                                SubscriptionPlatform.values.firstWhere(
+                                  (platform) => platform.value == value,
+                                ),
+                              );
+                            }
+                          },
+                          itemBuilder: (context) => platformItems,
+                          child: Container(
+                            height: 34,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(17),
+                              border: Border.all(
+                                color: theme.colorScheme.outlineVariant
+                                    .withValues(alpha: 0.55),
                               ),
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                color: theme.colorScheme.onSurface,
-                              ),
-                              items: dropdownItems,
-                              onChanged: (value) {
-                                if (value == null) return;
-                                if (value == 'all') {
-                                  _selectPlatformFilter(null);
-                                } else {
-                                  _selectPlatformFilter(
-                                    SubscriptionPlatform.values.firstWhere(
-                                      (platform) => platform.value == value,
-                                    ),
-                                  );
-                                }
-                              },
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    color: selectedColor,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  selectedLabel,
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: theme.colorScheme.onSurface,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                Icon(
+                                  Icons.expand_more_rounded,
+                                  size: 18,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ],
                             ),
                           ),
                         ),

@@ -477,10 +477,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('B站'), findsOneWidget);
     expect(find.text('知乎条目'), findsNothing);
-    final dropdown = tester.widget<DropdownButton<String>>(
-      find.byKey(const ValueKey('platform-filter-dropdown')),
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('platform-filter-dropdown')),
+        matching: find.text('B站'),
+      ),
+      findsOneWidget,
     );
-    expect(dropdown.value, SubscriptionPlatform.bilibili.value);
   });
 
   testWidgets('auto loads the next page near the bottom with a loader', (
@@ -584,10 +587,22 @@ void main() {
       expect(find.byKey(dropdownKey), findsNothing);
       expect(find.byTooltip('筛选'), findsNothing);
 
-      controller.jumpTo(120);
+      // Slow pull-down in small steps should still bring the header back.
+      for (var i = 0; i < 6; i++) {
+        controller.jumpTo(controller.offset - 4);
+        await tester.pump();
+      }
       await tester.pumpAndSettle();
       expect(find.byKey(dropdownKey), findsOneWidget);
       expect(find.byTooltip('筛选'), findsOneWidget);
+
+      // Slow scroll down in small steps should hide it again.
+      for (var i = 0; i < 6; i++) {
+        controller.jumpTo(controller.offset + 4);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(find.byKey(dropdownKey), findsNothing);
     },
   );
 }
