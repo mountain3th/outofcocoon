@@ -390,4 +390,53 @@ void main() {
       expect(blank!.channel, '财经');
     },
   );
+
+  test('AppState stores read/dismissed/blocked state locally', () async {
+    SharedPreferences.setMockInitialValues({});
+    final state = AppState();
+    await state.load();
+    final a = ReadHubItem(
+      id: 'a',
+      title: 'A',
+      url: 'https://www.zhihu.com/p/1',
+      type: ItemType.article,
+      author: '作者A',
+      source: '作者A',
+      excerpt: null,
+      publishedAt: DateTime.utc(2026, 12, 15),
+      firstSeenAt: DateTime.utc(2026, 12, 15),
+    );
+    final b = ReadHubItem(
+      id: 'b',
+      title: 'B',
+      url: 'https://t.bilibili.com/2',
+      type: ItemType.dynamic,
+      author: '作者B',
+      source: '作者B',
+      excerpt: null,
+      publishedAt: DateTime.utc(2026, 12, 15),
+      firstSeenAt: DateTime.utc(2026, 12, 15),
+    );
+    expect(state.visibleItems([a, b]), hasLength(2));
+    await state.markItemRead('a');
+    expect(state.isRead('a'), isTrue);
+    await state.dismissItem('b');
+    expect(state.visibleItems([a, b]).map((e) => e.id).toList(), ['a']);
+    await state.blockSource('作者A');
+    expect(state.visibleItems([a, b]), isEmpty);
+    expect(state.blockedSources, contains('作者A'));
+
+    final restored = AppState();
+    await restored.load();
+    expect(restored.isRead('a'), isTrue);
+    expect(restored.blockedSources, contains('作者A'));
+    expect(restored.dismissedCount, 1);
+
+    await restored.unblockSource('作者A');
+    expect(restored.visibleItems([a]).single.id, 'a');
+    await restored.restoreDismissed();
+    expect(restored.dismissedCount, 0);
+    await restored.clearReadHistory();
+    expect(restored.readIds, isEmpty);
+  });
 }

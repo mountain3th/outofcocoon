@@ -81,6 +81,19 @@ class _HomePageState extends State<HomePage> {
     if (!opened) _toast('无法打开链接');
   }
 
+  Future<void> _openItem(ReadHubItem item) async {
+    await AppScope.of(context).markItemRead(item.id);
+    await _openUrl(item.url);
+  }
+
+  void _dismissItem(ReadHubItem item) {
+    AppScope.of(context).dismissItem(item.id);
+  }
+
+  void _blockSource(ReadHubItem item) {
+    AppScope.of(context).blockSource(item.source);
+  }
+
   void _toast(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -124,7 +137,9 @@ class _HomePageState extends State<HomePage> {
         onSearch: _openSearch,
         onSettings: _openSettings,
         onOpenSubscriptions: _openSubscriptions,
-        onOpenUrl: _openUrl,
+        onOpenItem: _openItem,
+        onDismissItem: _dismissItem,
+        onBlockSource: _blockSource,
       );
     }
     return Scaffold(
@@ -162,11 +177,13 @@ class _HomePageState extends State<HomePage> {
                   else ...[
                     if (_error == null) const SizedBox(height: 4),
                     const SizedBox(height: 20),
-                    if (_overview!.items.isEmpty)
+                    if (state.visibleItems(_overview!.items).isEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 16),
                         child: Text(
-                          '暂无条目。',
+                          _overview!.items.isEmpty
+                              ? '暂无条目。'
+                              : '当前条目被「不感兴趣」或「屏蔽来源」隐藏，可在 设置 → 内容偏好 恢复。',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 color: Theme.of(context)
@@ -176,7 +193,13 @@ class _HomePageState extends State<HomePage> {
                         ),
                       )
                     else
-                      FeedMixView(items: _overview!.items, onOpenUrl: _openUrl),
+                      FeedMixView(
+                        items: state.visibleItems(_overview!.items),
+                        readIds: state.readIds,
+                        onOpenItem: _openItem,
+                        onDismissItem: _dismissItem,
+                        onBlockSource: _blockSource,
+                      ),
                     const SizedBox(height: 32),
                     Text(
                       '由 ReadHub 后端定时采集',
@@ -342,7 +365,9 @@ class _LocalHomeView extends StatelessWidget {
     required this.onSearch,
     required this.onSettings,
     required this.onOpenSubscriptions,
-    required this.onOpenUrl,
+    required this.onOpenItem,
+    required this.onDismissItem,
+    required this.onBlockSource,
   });
 
   final AppState state;
@@ -350,14 +375,17 @@ class _LocalHomeView extends StatelessWidget {
   final VoidCallback onSearch;
   final VoidCallback onSettings;
   final VoidCallback onOpenSubscriptions;
-  final Future<void> Function(String url) onOpenUrl;
+  final Future<void> Function(ReadHubItem item) onOpenItem;
+  final void Function(ReadHubItem item) onDismissItem;
+  final void Function(ReadHubItem item) onBlockSource;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     final local = state.local;
-    final items = local.items;
+    final allItems = local.items;
+    final items = state.visibleItems(allItems);
     final refreshing = state.localRefreshing;
     final enabledCount = local.subscriptions
         .where((subscription) => subscription.enabled)
@@ -368,7 +396,9 @@ class _LocalHomeView extends StatelessWidget {
     ];
     final now = DateTime.now();
     final title = items.isEmpty
-        ? (refreshing ? '正在抓取本地内容' : '还没有本地内容')
+        ? (allItems.isNotEmpty
+              ? '内容已隐藏'
+              : (refreshing ? '正在抓取本地内容' : '还没有本地内容'))
         : '本地 ${items.length} 条内容';
     return Scaffold(
       body: SafeArea(
@@ -436,7 +466,9 @@ class _LocalHomeView extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            local.subscriptions.isEmpty
+                            allItems.isNotEmpty
+                                ? '当前条目被「不感兴趣」或「屏蔽来源」隐藏，可在 设置 → 内容偏好 恢复。'
+                                : local.subscriptions.isEmpty
                                 ? '还没有本地订阅。请先到「设置 → 订阅」添加知乎 / B站 / RSS 订阅，并在「抓取凭证」完成登录，然后回到首页刷新。'
                                 : '点击下方按钮开始抓取。知乎/B站需要先在设置里的「抓取凭证」完成登录；想法和 RSS 可以直接抓取。',
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -471,7 +503,13 @@ class _LocalHomeView extends StatelessWidget {
                     )
                   else ...[
                     const SizedBox(height: 16),
-                    FeedMixView(items: items, onOpenUrl: onOpenUrl),
+                    FeedMixView(
+                      items: items,
+                      readIds: state.readIds,
+                      onOpenItem: onOpenItem,
+                      onDismissItem: onDismissItem,
+                      onBlockSource: onBlockSource,
+                    ),
                     const SizedBox(height: 32),
                     Text(
                       '数据仅保存在本机',

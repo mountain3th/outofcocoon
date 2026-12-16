@@ -12,10 +12,22 @@ import 'item_tile.dart';
 /// 3. content type chips
 /// plus source-round-robin mixed flow and a "换一批" random roam block.
 class FeedMixView extends StatefulWidget {
-  const FeedMixView({super.key, required this.items, required this.onOpenUrl});
+  const FeedMixView({
+    super.key,
+    required this.items,
+    required this.onOpenItem,
+    this.readIds = const {},
+    this.onDismissItem,
+    this.onBlockSource,
+    this.now,
+  });
 
   final List<ReadHubItem> items;
-  final Future<void> Function(String url) onOpenUrl;
+  final Future<void> Function(ReadHubItem item) onOpenItem;
+  final Set<String> readIds;
+  final void Function(ReadHubItem item)? onDismissItem;
+  final void Function(ReadHubItem item)? onBlockSource;
+  final DateTime? now;
 
   @override
   State<FeedMixView> createState() => _FeedMixViewState();
@@ -37,13 +49,18 @@ class _FeedMixViewState extends State<FeedMixView> {
   @override
   void didUpdateWidget(covariant FeedMixView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.items != widget.items) {
+    final readChanged =
+        oldWidget.readIds.length != widget.readIds.length ||
+        !oldWidget.readIds.containsAll(widget.readIds);
+    if (oldWidget.items != widget.items || readChanged) {
       final channels = _availableChannels;
       if (_channel != null && !channels.contains(_channel)) _channel = null;
       if (!_availableTypes.contains(_type)) _type = null;
       _refreshRoam();
     }
   }
+
+  DateTime get _reference => widget.now ?? DateTime.now();
 
   List<String> get _availableChannels {
     final channels = <String>{};
@@ -65,6 +82,8 @@ class _FeedMixViewState extends State<FeedMixView> {
     channel: _channel,
     platform: _platform,
     type: _type,
+    readIds: widget.readIds,
+    now: _reference,
   );
 
   List<ItemType> get _availableTypes {
@@ -83,11 +102,19 @@ class _FeedMixViewState extends State<FeedMixView> {
       channel: _channel,
       platform: null,
       type: _type,
+      readIds: widget.readIds,
+      now: _reference,
     );
     final count = all.length <= 1 ? 0 : min(3, all.length - 1);
     _roam = count == 0
         ? const []
-        : pickRoamItems(all, count: count, random: _random);
+        : pickRoamItems(
+            all,
+            count: count,
+            random: _random,
+            readIds: widget.readIds,
+            now: _reference,
+          );
   }
 
   void _selectChannel(String? channel) {
@@ -235,7 +262,14 @@ class _FeedMixViewState extends State<FeedMixView> {
           for (var i = 0; i < _roam.length; i++) ...[
             ItemTile(
               item: _roam[i],
-              onTap: () => widget.onOpenUrl(_roam[i].url),
+              read: widget.readIds.contains(_roam[i].id),
+              onTap: () => widget.onOpenItem(_roam[i]),
+              onDismiss: widget.onDismissItem == null
+                  ? null
+                  : () => widget.onDismissItem!(_roam[i]),
+              onBlockSource: widget.onBlockSource == null
+                  ? null
+                  : () => widget.onBlockSource!(_roam[i]),
             ),
             if (i != _roam.length - 1) const Divider(),
           ],
@@ -280,7 +314,14 @@ class _FeedMixViewState extends State<FeedMixView> {
           for (var index = 0; index < mainItems.length; index++) ...[
             ItemTile(
               item: mainItems[index],
-              onTap: () => widget.onOpenUrl(mainItems[index].url),
+              read: widget.readIds.contains(mainItems[index].id),
+              onTap: () => widget.onOpenItem(mainItems[index]),
+              onDismiss: widget.onDismissItem == null
+                  ? null
+                  : () => widget.onDismissItem!(mainItems[index]),
+              onBlockSource: widget.onBlockSource == null
+                  ? null
+                  : () => widget.onBlockSource!(mainItems[index]),
             ),
             if (index != mainItems.length - 1) const Divider(),
           ],

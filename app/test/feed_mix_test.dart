@@ -238,7 +238,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
-            child: FeedMixView(items: items, onOpenUrl: (_) async {}),
+            child: FeedMixView(items: items, onOpenItem: (_) async {}),
           ),
         ),
       ),
@@ -343,7 +343,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
-            child: FeedMixView(items: items, onOpenUrl: (_) async {}),
+            child: FeedMixView(items: items, onOpenItem: (_) async {}),
           ),
         ),
       ),
@@ -374,5 +374,132 @@ void main() {
     expect(find.text('科技B站视频'), findsOneWidget);
     expect(find.text('科技知乎文章'), findsNothing);
     expect(find.text('随机漫游'), findsNothing);
+  });
+
+  test('unread items rank before read items and decay with age', () {
+    final unreadOld = item(
+      id: 'unread-old',
+      title: '旧的未读',
+      url: 'https://www.zhihu.com/p/31',
+      source: 'A',
+      type: ItemType.article,
+      publishedAt: now.subtract(const Duration(days: 5)),
+    );
+    final unreadNew = item(
+      id: 'unread-new',
+      title: '新的未读',
+      url: 'https://www.zhihu.com/p/32',
+      source: 'B',
+      type: ItemType.article,
+      publishedAt: now.subtract(const Duration(hours: 1)),
+    );
+    final readNew = item(
+      id: 'read-new',
+      title: '新的已读',
+      url: 'https://www.zhihu.com/p/33',
+      source: 'C',
+      type: ItemType.article,
+      publishedAt: now,
+    );
+    final ranked = rankFeedItems(
+      [readNew, unreadOld, unreadNew],
+      readIds: {'read-new'},
+      now: now,
+    );
+    expect(ranked.map((e) => e.id).toList(), [
+      'unread-new',
+      'unread-old',
+      'read-new',
+    ]);
+    expect(
+      feedRankScore(unreadNew, now: now),
+      greaterThan(feedRankScore(unreadOld, now: now)),
+    );
+    expect(
+      feedRankScore(unreadOld, readIds: {'unread-old'}, now: now),
+      lessThan(feedRankScore(unreadNew, now: now)),
+    );
+  });
+
+  test('roam prefers unread old items over read old items', () {
+    final oldUnread = item(
+      id: 'u-old',
+      title: '旧未读',
+      url: 'https://www.zhihu.com/p/41',
+      source: 'A',
+      type: ItemType.article,
+      publishedAt: now.subtract(const Duration(days: 10)),
+    );
+    final oldRead = item(
+      id: 'r-old',
+      title: '旧已读',
+      url: 'https://www.zhihu.com/p/42',
+      source: 'B',
+      type: ItemType.article,
+      publishedAt: now.subtract(const Duration(days: 11)),
+    );
+    final picked = pickRoamItems(
+      [oldRead, oldUnread],
+      count: 2,
+      now: now,
+      random: Random(2),
+      readIds: {'r-old'},
+    );
+    expect(picked.first.id, 'u-old');
+    expect(picked.map((e) => e.id).toSet(), {'u-old', 'r-old'});
+  });
+
+  testWidgets('item menu supports not interested and blocking source', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final dismissed = <String>[];
+    final blocked = <String>[];
+    final items = [
+      item(
+        id: 'm1',
+        title: '可操作条目',
+        url: 'https://www.zhihu.com/question/1/answer/2',
+        source: '派大星皮皮',
+        type: ItemType.answer,
+        publishedAt: now,
+      ),
+      item(
+        id: 'm2',
+        title: '另一个条目',
+        url: 'https://t.bilibili.com/2',
+        source: '呼吸菌QAQ',
+        type: ItemType.dynamic,
+        publishedAt: now.subtract(const Duration(hours: 1)),
+      ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: FeedMixView(
+              items: items,
+              now: now,
+              onOpenItem: (_) async {},
+              onDismissItem: (item) => dismissed.add(item.id),
+              onBlockSource: (item) => blocked.add(item.source),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final menus = find.byTooltip('更多');
+    expect(menus, findsWidgets);
+    await tester.tap(menus.first);
+    await tester.pumpAndSettle();
+    expect(find.text('不感兴趣'), findsOneWidget);
+    expect(find.textContaining('屏蔽来源'), findsWidgets);
+    await tester.tap(find.text('不感兴趣'));
+    await tester.pumpAndSettle();
+    expect(dismissed, isNotEmpty);
   });
 }

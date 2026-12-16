@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/feed_mix.dart';
 import '../data/api_client.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
@@ -76,16 +77,30 @@ class _SearchPageState extends State<SearchPage> {
     }
   }
 
-  Future<void> _openUrl(String value) async {
-    final uri = Uri.tryParse(value);
+  Future<void> _openItem(ReadHubItem item) async {
+    await AppScope.of(context).markItemRead(item.id);
+    final uri = Uri.tryParse(item.url);
     if (uri == null || !uri.hasScheme) return;
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
+  void _dismissItem(ReadHubItem item) {
+    AppScope.of(context).dismissItem(item.id);
+  }
+
+  void _blockSource(ReadHubItem item) {
+    AppScope.of(context).blockSource(item.source);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final state = AppScope.of(context);
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
+    final visibleItems = rankFeedItems(
+      state.visibleItems(_items),
+      readIds: state.readIds,
+    );
     return Scaffold(
       appBar: AppBar(title: const Text('搜索')),
       body: SafeArea(
@@ -147,10 +162,13 @@ class _SearchPageState extends State<SearchPage> {
                             ),
                           ),
                         )
-                      : _items.isEmpty
+                      : visibleItems.isEmpty
                       ? Center(
                           child: Text(
-                            '没有找到相关内容',
+                            _items.isEmpty
+                                ? '没有找到相关内容'
+                                : '搜索结果已被「不感兴趣」或「屏蔽来源」隐藏，可在 设置 → 内容偏好 恢复。',
+                            textAlign: TextAlign.center,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: muted,
                             ),
@@ -158,16 +176,20 @@ class _SearchPageState extends State<SearchPage> {
                         )
                       : ListView.builder(
                           padding: const EdgeInsets.fromLTRB(24, 4, 24, 32),
-                          itemCount: _items.length,
+                          itemCount: visibleItems.length,
                           itemBuilder: (context, index) {
-                            final item = _items[index];
+                            final item = visibleItems[index];
                             return Column(
                               children: [
                                 ItemTile(
                                   item: item,
-                                  onTap: () => _openUrl(item.url),
+                                  read: state.readIds.contains(item.id),
+                                  onTap: () => _openItem(item),
+                                  onDismiss: () => _dismissItem(item),
+                                  onBlockSource: () => _blockSource(item),
                                 ),
-                                if (index != _items.length - 1) const Divider(),
+                                if (index != visibleItems.length - 1)
+                                  const Divider(),
                               ],
                             );
                           },

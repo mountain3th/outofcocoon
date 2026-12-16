@@ -351,6 +351,61 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                 ],
                 const SizedBox(height: 34),
+                const _Label('内容偏好'),
+                const SizedBox(height: 8),
+                if (state.readIds.isEmpty &&
+                    state.dismissedCount == 0 &&
+                    state.blockedSources.isEmpty)
+                  Text(
+                    '还没有已读、隐藏或屏蔽记录。首页条目右上角「更多」可以选择不感兴趣或屏蔽来源。',
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  )
+                else ...[
+                  Text(
+                    '已读 ${state.readIds.length} 条 · 已隐藏 ${state.dismissedCount} 条 · 已屏蔽来源 ${state.blockedSources.length} 个',
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  ),
+                  if (state.blockedSources.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    for (final source in state.blockedSources)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '已屏蔽：$source',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              state.unblockSource(source);
+                            },
+                            child: const Text('取消屏蔽'),
+                          ),
+                        ],
+                      ),
+                  ],
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      if (state.dismissedCount > 0)
+                        TextButton(
+                          onPressed: () {
+                            state.restoreDismissed();
+                          },
+                          child: const Text('恢复已隐藏条目'),
+                        ),
+                      if (state.readIds.isNotEmpty)
+                        TextButton(
+                          onPressed: () {
+                            state.clearReadHistory();
+                          },
+                          child: const Text('清除已读记录'),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 34),
                 const _Label('外观'),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<AppThemeMode>(

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/profile_url.dart';
 import 'api_client.dart';
+import 'content_state_store.dart';
 import 'local_fetch/local_feed_service.dart';
 import 'local_fetch/local_subscription_name.dart';
 import 'local_fetch/local_feed_store.dart';
@@ -14,15 +15,21 @@ class AppState extends ChangeNotifier {
     LocalFeedStore? localStore,
     LocalFeedService? localService,
     LocalSubscriptionNameResolver? nameResolver,
+    ContentStateStore? contentStore,
   }) : _store = store ?? SettingsStore(),
        _localStore = localStore ?? LocalFeedStore(),
        _localService = localService ?? LocalFeedService(),
-       _nameResolver = nameResolver ?? LocalSubscriptionNameResolver();
+       _nameResolver = nameResolver ?? LocalSubscriptionNameResolver(),
+       _contentStore = contentStore ?? ContentStateStore();
 
   final SettingsStore _store;
   final LocalFeedStore _localStore;
   final LocalFeedService _localService;
   final LocalSubscriptionNameResolver _nameResolver;
+  final ContentStateStore _contentStore;
+  Set<String> _readIds = <String>{};
+  Set<String> _dismissedIds = <String>{};
+  Set<String> _blockedSources = <String>{};
   ReadHubSettings _settings = ReadHubSettings.defaults();
   LocalFeedSnapshot _local = const LocalFeedSnapshot();
   bool _localRefreshing = false;
@@ -34,6 +41,9 @@ class AppState extends ChangeNotifier {
   LocalFeedSnapshot get local => _local;
   bool get localRefreshing => _localRefreshing;
   String? get localError => _localError;
+  Set<String> get readIds => Set.unmodifiable(_readIds);
+  Set<String> get blockedSources => Set.unmodifiable(_blockedSources);
+  int get dismissedCount => _dismissedIds.length;
   int get revision => _revision;
   bool get loaded => _loaded;
 
@@ -47,10 +57,77 @@ class AppState extends ChangeNotifier {
       _local = await _localStore.load();
     } catch (_) {
       _local = const LocalFeedSnapshot();
-    } finally {
-      _loaded = true;
-      notifyListeners();
     }
+    try {
+      final content = await _contentStore.load();
+      _readIds = content.readIds.toSet();
+      _dismissedIds = content.dismissedIds.toSet();
+      _blockedSources = content.blockedSources.toSet();
+    } catch (_) {}
+    _loaded = true;
+    notifyListeners();
+  }
+
+  bool isRead(String id) => _readIds.contains(id);
+
+  bool isVisible(ReadHubItem item) {
+    if (_dismissedIds.contains(item.id)) return false;
+    final source = item.source.trim();
+    if (source.isNotEmpty && _blockedSources.contains(source)) return false;
+    return true;
+  }
+
+  List<ReadHubItem> visibleItems(Iterable<ReadHubItem> items) {
+    return items.where(isVisible).toList(growable: false);
+  }
+
+  Future<void> _saveContentState() {
+    return _contentStore.save(
+      ContentState(
+        readIds: _readIds,
+        dismissedIds: _dismissedIds,
+        blockedSources: _blockedSources,
+      ),
+    );
+  }
+
+  Future<void> markItemRead(String id) async {
+    if (id.isEmpty || !_readIds.add(id)) return;
+    await _saveContentState();
+    notifyListeners();
+  }
+
+  Future<void> dismissItem(String id) async {
+    if (id.isEmpty || !_dismissedIds.add(id)) return;
+    await _saveContentState();
+    notifyListeners();
+  }
+
+  Future<void> blockSource(String source) async {
+    final trimmed = source.trim();
+    if (trimmed.isEmpty || !_blockedSources.add(trimmed)) return;
+    await _saveContentState();
+    notifyListeners();
+  }
+
+  Future<void> unblockSource(String source) async {
+    if (!_blockedSources.remove(source)) return;
+    await _saveContentState();
+    notifyListeners();
+  }
+
+  Future<void> restoreDismissed() async {
+    if (_dismissedIds.isEmpty) return;
+    _dismissedIds = <String>{};
+    await _saveContentState();
+    notifyListeners();
+  }
+
+  Future<void> clearReadHistory() async {
+    if (_readIds.isEmpty) return;
+    _readIds = <String>{};
+    await _saveContentState();
+    notifyListeners();
   }
 
   ReadHubApi createApi() {
