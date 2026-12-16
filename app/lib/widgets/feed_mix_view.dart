@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/feed_mix.dart';
+import '../core/theme.dart';
 import '../data/models.dart';
 import 'item_tile.dart';
 
@@ -183,6 +184,7 @@ class _FeedMixViewState extends State<FeedMixView> {
               _Chip(
                 label: '全部频道',
                 selected: _channel == null,
+                accent: theme.colorScheme.primary,
                 onSelected: () => _selectChannel(null),
               ),
               for (final channel in channels) ...[
@@ -190,6 +192,7 @@ class _FeedMixViewState extends State<FeedMixView> {
                 _Chip(
                   label: channel,
                   selected: _channel == channel,
+                  accent: ReadHubTheme.channelColor(channel),
                   onSelected: () => _selectChannel(channel),
                 ),
               ],
@@ -204,6 +207,7 @@ class _FeedMixViewState extends State<FeedMixView> {
               _Chip(
                 label: '混合',
                 selected: _platform == null,
+                accent: theme.colorScheme.primary,
                 onSelected: () => _selectPlatform(null),
               ),
               for (final platform in SubscriptionPlatform.values) ...[
@@ -211,6 +215,7 @@ class _FeedMixViewState extends State<FeedMixView> {
                 _Chip(
                   label: platform.label,
                   selected: _platform == platform,
+                  accent: ReadHubTheme.platformColor(platform.label),
                   onSelected: () => _selectPlatform(platform),
                 ),
               ],
@@ -226,6 +231,7 @@ class _FeedMixViewState extends State<FeedMixView> {
                 _Chip(
                   label: '全部形态',
                   selected: _type == null,
+                  accent: theme.colorScheme.secondary,
                   onSelected: () => _selectType(null),
                 ),
                 for (final type in types) ...[
@@ -233,6 +239,7 @@ class _FeedMixViewState extends State<FeedMixView> {
                   _Chip(
                     label: type.label,
                     selected: _type == type,
+                    accent: theme.colorScheme.secondary,
                     onSelected: () => _selectType(type),
                   ),
                 ],
@@ -334,19 +341,43 @@ class _Chip extends StatelessWidget {
   const _Chip({
     required this.label,
     required this.selected,
+    required this.accent,
     required this.onSelected,
   });
 
   final String label;
   final bool selected;
+  final Color accent;
   final VoidCallback onSelected;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final labelColor = selected
+        ? Color.lerp(
+            accent,
+            isDark ? Colors.white : Colors.black,
+            isDark ? 0.5 : 0.18,
+          )!
+        : scheme.onSurfaceVariant;
     return ChoiceChip(
       label: Text(label),
       selected: selected,
       onSelected: (_) => onSelected(),
+      backgroundColor: scheme.surfaceContainerLow,
+      selectedColor: accent.withValues(alpha: isDark ? 0.30 : 0.16),
+      side: BorderSide(
+        color: selected
+            ? accent.withValues(alpha: isDark ? 0.55 : 0.42)
+            : scheme.outlineVariant,
+      ),
+      labelStyle: theme.textTheme.labelMedium?.copyWith(
+        color: labelColor,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+      ),
+      showCheckmark: false,
     );
   }
 }

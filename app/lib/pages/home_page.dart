@@ -233,27 +233,49 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Row(
       children: [
+        Container(
+          width: 11,
+          height: 11,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(3.5),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF5B8DEF), Color(0xFFE5669B), Color(0xFFF0B23E)],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
         Text(
           '茧外',
-          style: Theme.of(context).textTheme.titleLarge
-              ?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.3),
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.3,
+            color: theme.colorScheme.primary,
+          ),
         ),
         const Spacer(),
         IconButton(
           tooltip: '搜索',
           onPressed: onSearch,
+          color: theme.colorScheme.primary,
           icon: const Icon(Icons.search_rounded, size: 20),
         ),
         IconButton(
           tooltip: '刷新',
           onPressed: loading ? null : () => onRefresh(),
+          color: loading
+              ? theme.colorScheme.onSurfaceVariant
+              : theme.colorScheme.primary,
           icon: const Icon(Icons.refresh_rounded, size: 20),
         ),
         IconButton(
           tooltip: '设置',
           onPressed: onSettings,
+          color: theme.colorScheme.primary,
           icon: const Icon(Icons.settings_outlined, size: 20),
         ),
       ],

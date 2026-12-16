@@ -26,6 +26,9 @@ class ItemTile extends StatelessWidget {
     final hasMenu =
         onDismiss != null ||
         (onBlockSource != null && item.source.trim().isNotEmpty);
+    final name = item.author.trim().isNotEmpty
+        ? item.author.trim()
+        : item.source.trim();
     return InkWell(
       onTap: onTap,
       child: Opacity(
@@ -37,28 +40,19 @@ class ItemTile extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(
-                    item.channel.trim().isEmpty || item.channel == '未分类'
-                        ? item.type.label
-                        : '${item.type.label} · ${item.channel}',
-                    style: theme.textTheme.labelSmall?.copyWith(color: muted),
-                  ),
-                  if (item.author.isNotEmpty) ...[
-                    Text(
-                      ' · ',
-                      style: theme.textTheme.labelSmall?.copyWith(color: muted),
-                    ),
+                  if (name.isNotEmpty)
                     Expanded(
                       child: Text(
-                        item.author,
+                        name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelSmall?.copyWith(
-                          color: muted,
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ),
-                  ] else
+                    )
+                  else
                     const Spacer(),
                   Text(
                     relativeTime(item.displayTime),

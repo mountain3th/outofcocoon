@@ -547,7 +547,8 @@ class _Label extends StatelessWidget {
     return Text(
       text,
       style: theme.textTheme.labelSmall?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
+        color: theme.colorScheme.primary,
+        fontWeight: FontWeight.w600,
         letterSpacing: 1.2,
       ),
     );
