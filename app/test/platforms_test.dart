@@ -934,16 +934,18 @@ void main() {
     expect(match?.uid, '2803301701');
   });
 
-  test('recommended sources are valid local subscription presets', () {
-    expect(kRecommendedSources.length, greaterThanOrEqualTo(3));
-    expect(kRecommendedSources.where((s) => !s.requiresLogin), isNotEmpty);
-    for (final source in kRecommendedSources) {
-      expect(
-        resolveLocalIdentifier(source.platform, source.identifier),
-        source.identifier,
-      );
-      expect(source.name.trim(), isNotEmpty);
-      expect(source.description.trim(), isNotEmpty);
+  test('recommended collections are login-free valid subscription bundles', () {
+    expect(kRecommendedCollections.length, greaterThanOrEqualTo(4));
+    expect(kRecommendedCollections.every((c) => c.loginFree), isTrue);
+    expect(kRecommendedCollections.every((c) => c.items.isNotEmpty), isTrue);
+    for (final collection in kRecommendedCollections) {
+      for (final source in collection.items) {
+        expect(
+          resolveLocalIdentifier(source.platform, source.identifier),
+          source.identifier,
+        );
+        expect(source.name.trim(), isNotEmpty);
+      }
     }
   });
 }

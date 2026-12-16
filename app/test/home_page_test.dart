@@ -110,9 +110,10 @@ void main() {
     expect(find.text('添加推荐源'), findsOneWidget);
     await tester.tap(find.text('添加推荐源'));
     await tester.pumpAndSettle();
-    expect(find.text('推荐源'), findsOneWidget);
-    expect(find.text('呼吸菌QAQ'), findsOneWidget);
-    expect(find.text('忽左忽右'), findsOneWidget);
-    expect(find.text('一键添加免登录源'), findsOneWidget);
+    expect(find.text('推荐合集'), findsOneWidget);
+    expect(find.text('中文播客精选'), findsOneWidget);
+    expect(find.text('科技与独立写作'), findsOneWidget);
+    expect(find.textContaining('忽左忽右'), findsOneWidget);
+    expect(find.text('添加合集'), findsNWidgets(4));
   });
 }

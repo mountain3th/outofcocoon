@@ -62,7 +62,13 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
-  Future<void> _addRecommended(RecommendedSource source) async {
+  int _addedCount(RecommendedCollection collection, List<Subscription> subs) {
+    return collection.items
+        .where((source) => _isRecommendedAdded(source, subs))
+        .length;
+  }
+
+  Future<void> _addRecommendedSource(RecommendedSource source) async {
     final state = AppScope.of(context);
     if (_isRecommendedAdded(source, state.local.subscriptions)) return;
     try {
@@ -82,12 +88,11 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     }
   }
 
-  Future<void> _addPublicRecommended() async {
+  Future<void> _addCollection(RecommendedCollection collection) async {
     final state = AppScope.of(context);
+    final platforms = <SubscriptionPlatform>{};
     var added = 0;
-    for (final source in kRecommendedSources.where(
-      (source) => !source.requiresLogin,
-    )) {
+    for (final source in collection.items) {
       if (_isRecommendedAdded(source, state.local.subscriptions)) continue;
       try {
         await state.addLocalSubscription(
@@ -97,13 +102,24 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           source: source.source,
         );
         added++;
+        platforms.add(source.platform);
       } catch (_) {}
     }
-    if (added > 0) unawaited(state.refreshLocal());
+    if (added > 0 && platforms.isNotEmpty) {
+      unawaited(() async {
+        for (final platform in platforms) {
+          await state.refreshLocal(platform: platform);
+        }
+      }());
+    }
     if (!mounted) return;
     setState(() => _items = state.local.subscriptions);
     state.subscriptionsChanged();
-    _showMessage(added == 0 ? '免登录推荐源已全部添加。' : '已添加 $added 个推荐源，正在后台抓取。');
+    _showMessage(
+      added == 0
+          ? '合集「${collection.title}」已全部添加。'
+          : '已添加合集「${collection.title}」的 $added 个源，正在后台抓取。',
+    );
   }
 
   Future<void> _toggle(Subscription subscription, bool enabled) async {
@@ -183,28 +199,22 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 48),
                 children: [
-                  const _SectionLabel('推荐源'),
+                  const _SectionLabel('推荐合集'),
                   const SizedBox(height: 4),
                   Text(
-                    '常用订阅可直接添加；标「需登录」的源请先在 设置 → 抓取凭证 登录对应平台。',
+                    '每个合集包含多个免登录订阅，点「添加合集」整包加入并后台抓取；展开可查看包含的源。',
                     style: theme.textTheme.bodySmall?.copyWith(color: muted),
                   ),
                   const SizedBox(height: 8),
-                  for (final source in kRecommendedSources)
-                    _RecommendedRow(
-                      source: source,
-                      added: _isRecommendedAdded(source, _items),
-                      onAdd: () => _addRecommended(source),
+                  for (final collection in kRecommendedCollections)
+                    _CollectionCard(
+                      collection: collection,
+                      addedCount: _addedCount(collection, _items),
+                      isSourceAdded: (source) =>
+                          _isRecommendedAdded(source, _items),
+                      onAddCollection: () => _addCollection(collection),
+                      onAddSource: _addRecommendedSource,
                     ),
-                  const SizedBox(height: 6),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: OutlinedButton.icon(
-                      onPressed: _addPublicRecommended,
-                      icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                      label: const Text('一键添加免登录源'),
-                    ),
-                  ),
                   const SizedBox(height: 18),
                   const Divider(),
                   const SizedBox(height: 12),
@@ -243,7 +253,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                       child: Column(
                         children: [
                           Text(
-                            '还没有手动订阅，可从上方推荐源快速添加。',
+                            '还没有手动订阅，可从上方合集一键添加。',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: muted,
                             ),
@@ -300,111 +310,180 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-class _RecommendedRow extends StatelessWidget {
-  const _RecommendedRow({
-    required this.source,
-    required this.added,
-    required this.onAdd,
+class _CollectionCard extends StatefulWidget {
+  const _CollectionCard({
+    required this.collection,
+    required this.addedCount,
+    required this.isSourceAdded,
+    required this.onAddCollection,
+    required this.onAddSource,
   });
 
-  final RecommendedSource source;
-  final bool added;
-  final VoidCallback onAdd;
+  final RecommendedCollection collection;
+  final int addedCount;
+  final bool Function(RecommendedSource source) isSourceAdded;
+  final VoidCallback onAddCollection;
+  final ValueChanged<RecommendedSource> onAddSource;
+
+  @override
+  State<_CollectionCard> createState() => _CollectionCardState();
+}
+
+class _CollectionCardState extends State<_CollectionCard> {
+  bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+    final collection = widget.collection;
+    final total = collection.items.length;
+    final allAdded = widget.addedCount >= total;
+    final platforms = collection.items
+        .map((item) => item.platform.label)
+        .toSet()
+        .join(' / ');
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
         children: [
-          Expanded(
-            child: Column(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 10),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        source.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
+                Expanded(
+                  child: InkWell(
+                    onTap: () => setState(() => _expanded = !_expanded),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                collection.title,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              _expanded
+                                  ? Icons.expand_less_rounded
+                                  : Icons.expand_more_rounded,
+                              size: 18,
+                              color: muted,
+                            ),
+                          ],
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        source.platform.label,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                    if (source.requiresLogin) ...[
-                      const SizedBox(width: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.tertiaryContainer,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          '需登录',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onTertiaryContainer,
+                        const SizedBox(height: 3),
+                        Text(
+                          collection.description,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: muted,
                           ),
                         ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '$total 个订阅 · $platforms',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (allAdded)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.check_circle_outline_rounded,
+                          size: 16,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          '已添加',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  FilledButton(
+                    onPressed: widget.onAddCollection,
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
                       ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  source.description,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                ),
+                    ),
+                    child: Text(widget.addedCount == 0 ? '添加合集' : '补齐合集'),
+                  ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          if (added)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.check_circle_outline_rounded,
-                  size: 16,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: 3),
-                Text(
-                  '已添加',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-              ],
-            )
-          else
-            TextButton(onPressed: onAdd, child: const Text('添加')),
+          if (_expanded) ...[
+            Divider(height: 1, color: theme.colorScheme.outlineVariant),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 10, 8),
+              child: Column(
+                children: [
+                  for (final source in collection.items)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(
+                        children: [
+                          Icon(
+                            widget.isSourceAdded(source)
+                                ? Icons.check_circle_rounded
+                                : Icons.add_circle_outline_rounded,
+                            size: 16,
+                            color: widget.isSourceAdded(source)
+                                ? theme.colorScheme.primary
+                                : muted,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${source.name}（${source.platform.label} · ${source.sourceLabel}）',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                          if (!widget.isSourceAdded(source))
+                            TextButton(
+                              onPressed: () => widget.onAddSource(source),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                              ),
+                              child: const Text('添加'),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
