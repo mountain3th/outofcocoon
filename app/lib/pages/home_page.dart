@@ -5,7 +5,7 @@ import '../core/format.dart';
 import '../data/api_client.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
-import '../widgets/item_tile.dart';
+import '../widgets/feed_mix_view.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 import 'subscriptions_page.dart';
@@ -162,9 +162,21 @@ class _HomePageState extends State<HomePage> {
                   else ...[
                     if (_error == null) const SizedBox(height: 4),
                     const SizedBox(height: 20),
-                    const Divider(),
-                    const SizedBox(height: 20),
-                    _ItemsSection(overview: _overview!, onOpenUrl: _openUrl),
+                    if (_overview!.items.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: Text(
+                          '暂无条目。',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                        ),
+                      )
+                    else
+                      FeedMixView(items: _overview!.items, onOpenUrl: _openUrl),
                     const SizedBox(height: 32),
                     Text(
                       '由 ReadHub 后端定时采集',
@@ -265,52 +277,6 @@ class _Header extends StatelessWidget {
             style: theme.textTheme.bodySmall?.copyWith(color: muted),
           ),
         ],
-      ],
-    );
-  }
-}
-
-class _ItemsSection extends StatelessWidget {
-  const _ItemsSection({required this.overview, required this.onOpenUrl});
-
-  final Overview overview;
-  final Future<void> Function(String url) onOpenUrl;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
-    final items = overview.items;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text('条目', style: theme.textTheme.titleMedium),
-            const Spacer(),
-            Text(
-              '${items.length}',
-              style: theme.textTheme.bodySmall?.copyWith(color: muted),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        if (items.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Text(
-              '暂无条目。',
-              style: theme.textTheme.bodySmall?.copyWith(color: muted),
-            ),
-          )
-        else
-          for (var index = 0; index < items.length; index++) ...[
-            ItemTile(
-              item: items[index],
-              onTap: () => onOpenUrl(items[index].url),
-            ),
-            if (index != items.length - 1) const Divider(),
-          ],
       ],
     );
   }
@@ -505,26 +471,7 @@ class _LocalHomeView extends StatelessWidget {
                     )
                   else ...[
                     const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Text('条目', style: theme.textTheme.titleMedium),
-                        const Spacer(),
-                        Text(
-                          '${items.length}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    for (var index = 0; index < items.length; index++) ...[
-                      ItemTile(
-                        item: items[index],
-                        onTap: () => onOpenUrl(items[index].url),
-                      ),
-                      if (index != items.length - 1) const Divider(),
-                    ],
+                    FeedMixView(items: items, onOpenUrl: onOpenUrl),
                     const SizedBox(height: 32),
                     Text(
                       '数据仅保存在本机',

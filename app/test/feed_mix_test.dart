@@ -1,0 +1,266 @@
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:readhub/core/feed_mix.dart';
+import 'package:readhub/data/models.dart';
+import 'package:readhub/widgets/feed_mix_view.dart';
+
+ReadHubItem item({
+  required String id,
+  required String title,
+  required String url,
+  required String source,
+  required ItemType type,
+  required DateTime publishedAt,
+}) {
+  return ReadHubItem(
+    id: id,
+    title: title,
+    url: url,
+    type: type,
+    author: source,
+    source: source,
+    excerpt: '摘要',
+    publishedAt: publishedAt,
+    firstSeenAt: publishedAt,
+  );
+}
+
+void main() {
+  final now = DateTime.utc(2026, 12, 16, 12);
+
+  test('infers platform from item URL', () {
+    expect(
+      platformForUrl('https://www.zhihu.com/question/1/answer/2'),
+      SubscriptionPlatform.zhihu,
+    );
+    expect(
+      platformForUrl('https://t.bilibili.com/123'),
+      SubscriptionPlatform.bilibili,
+    );
+    expect(
+      platformForUrl('https://www.bilibili.com/video/BV1abc'),
+      SubscriptionPlatform.bilibili,
+    );
+    expect(
+      platformForUrl('https://example.com/feed/1'),
+      SubscriptionPlatform.rss,
+    );
+  });
+
+  test('mixed flow round-robins by source while keeping recency in group', () {
+    final items = [
+      item(
+        id: 'a1',
+        title: 'A1',
+        url: 'https://www.zhihu.com/p/1',
+        source: '作者A',
+        type: ItemType.article,
+        publishedAt: now,
+      ),
+      item(
+        id: 'a2',
+        title: 'A2',
+        url: 'https://www.zhihu.com/p/2',
+        source: '作者A',
+        type: ItemType.article,
+        publishedAt: now.subtract(const Duration(hours: 1)),
+      ),
+      item(
+        id: 'a3',
+        title: 'A3',
+        url: 'https://www.zhihu.com/p/3',
+        source: '作者A',
+        type: ItemType.article,
+        publishedAt: now.subtract(const Duration(hours: 9)),
+      ),
+      item(
+        id: 'b1',
+        title: 'B1',
+        url: 'https://t.bilibili.com/1',
+        source: 'UP主B',
+        type: ItemType.dynamic,
+        publishedAt: now.subtract(const Duration(hours: 2)),
+      ),
+      item(
+        id: 'b2',
+        title: 'B2',
+        url: 'https://t.bilibili.com/2',
+        source: 'UP主B',
+        type: ItemType.dynamic,
+        publishedAt: now.subtract(const Duration(hours: 3)),
+      ),
+    ];
+    final mixed = mixItemsBySource(items);
+    expect(mixed.map((e) => e.id).toList(), ['a1', 'b1', 'a2', 'b2', 'a3']);
+  });
+
+  test(
+    'filters by platform and type and preserves chronology per platform',
+    () {
+      final items = [
+        item(
+          id: 'z1',
+          title: 'Z1',
+          url: 'https://www.zhihu.com/p/1',
+          source: 'A',
+          type: ItemType.article,
+          publishedAt: now.subtract(const Duration(hours: 1)),
+        ),
+        item(
+          id: 'z2',
+          title: 'Z2',
+          url: 'https://www.zhihu.com/pin/2',
+          source: 'B',
+          type: ItemType.pin,
+          publishedAt: now,
+        ),
+        item(
+          id: 'b1',
+          title: 'B1',
+          url: 'https://t.bilibili.com/1',
+          source: 'C',
+          type: ItemType.dynamic,
+          publishedAt: now,
+        ),
+        item(
+          id: 'r1',
+          title: 'R1',
+          url: 'https://example.com/1',
+          source: 'D',
+          type: ItemType.other,
+          publishedAt: now,
+        ),
+      ];
+      expect(
+        applyFeedFilters(
+          items,
+          platform: SubscriptionPlatform.zhihu,
+        ).map((e) => e.id).toList(),
+        ['z2', 'z1'],
+      );
+      expect(
+        applyFeedFilters(
+          items,
+          platform: SubscriptionPlatform.zhihu,
+          type: ItemType.answer,
+        ),
+        isEmpty,
+      );
+      expect(
+        applyFeedFilters(
+          items,
+          platform: SubscriptionPlatform.zhihu,
+          type: ItemType.pin,
+        ).single.id,
+        'z2',
+      );
+    },
+  );
+
+  test('roam picks older items first then fills from recent', () {
+    final old1 = item(
+      id: 'old1',
+      title: '旧1',
+      url: 'https://www.zhihu.com/p/11',
+      source: 'A',
+      type: ItemType.article,
+      publishedAt: now.subtract(const Duration(days: 10)),
+    );
+    final old2 = item(
+      id: 'old2',
+      title: '旧2',
+      url: 'https://www.zhihu.com/p/12',
+      source: 'B',
+      type: ItemType.article,
+      publishedAt: now.subtract(const Duration(days: 9)),
+    );
+    final recent = item(
+      id: 'new1',
+      title: '新1',
+      url: 'https://www.zhihu.com/p/13',
+      source: 'C',
+      type: ItemType.article,
+      publishedAt: now.subtract(const Duration(hours: 1)),
+    );
+    final picked = pickRoamItems(
+      [old1, old2, recent],
+      count: 2,
+      now: now,
+      random: Random(1),
+    );
+    expect(picked.map((e) => e.id).toSet(), {'old1', 'old2'});
+    final pickedWithFill = pickRoamItems(
+      [old1, recent],
+      count: 2,
+      now: now,
+      random: Random(1),
+    );
+    expect(pickedWithFill.map((e) => e.id).toSet(), {'old1', 'new1'});
+    expect(pickRoamItems(const [], now: now), isEmpty);
+  });
+
+  testWidgets('feed mix view filters by platform and offers shuffle', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final items = [
+      item(
+        id: 'z1',
+        title: '知乎回答标题',
+        url: 'https://www.zhihu.com/question/1/answer/2',
+        source: '派大星皮皮',
+        type: ItemType.answer,
+        publishedAt: now,
+      ),
+      item(
+        id: 'z2',
+        title: '知乎想法标题',
+        url: 'https://www.zhihu.com/pin/2',
+        source: '我在阳台晒腊肉',
+        type: ItemType.pin,
+        publishedAt: now.subtract(const Duration(hours: 1)),
+      ),
+      item(
+        id: 'b1',
+        title: 'B站视频标题',
+        url: 'https://www.bilibili.com/video/BV1abc',
+        source: '呼吸菌QAQ',
+        type: ItemType.video,
+        publishedAt: now.subtract(const Duration(hours: 2)),
+      ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: FeedMixView(items: items, onOpenUrl: (_) async {}),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('混合'), findsOneWidget);
+    expect(find.text('知乎'), findsOneWidget);
+    expect(find.text('B站'), findsOneWidget);
+    expect(find.text('RSS'), findsOneWidget);
+    expect(find.text('换一批'), findsOneWidget);
+    expect(find.text('随机漫游'), findsOneWidget);
+
+    await tester.tap(find.text('知乎'));
+    await tester.pumpAndSettle();
+    expect(find.text('知乎回答标题'), findsOneWidget);
+    expect(find.text('知乎想法标题'), findsOneWidget);
+    expect(find.text('B站视频标题'), findsNothing);
+    expect(find.text('随机漫游'), findsNothing);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, '回答'));
+    await tester.pumpAndSettle();
+    expect(find.text('知乎回答标题'), findsOneWidget);
+    expect(find.text('知乎想法标题'), findsNothing);
+  });
+}
