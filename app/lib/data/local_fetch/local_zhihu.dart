@@ -662,61 +662,77 @@ class ZhihuClient {
   // ---- pins -------------------------------------------------------------
 
   Future<ZhihuFetchOutcome> fetchPins(String id) async {
-    final path = '/pins/$id/moments?limit=10&offset=0';
-    final url = 'https://api.zhihu.com$path';
+    final items = <FeedItem>[];
+    final seenLinks = <String>{};
     final meta = <String, dynamic>{
-      'request': 'GET $url',
+      'request': 'GET https://api.zhihu.com/pins/$id/moments?limit=10&offset=*',
       'signed': false,
       'cookieMode': 'none (public endpoint)',
       'headers': ['User-Agent', 'Referer', 'Accept'],
     };
+    int? firstStatus;
+    var pagesFetched = 0;
     try {
-      final resp = await http.get(
-        url,
-        headers: {
-          'User-Agent': zhihuUserAgent,
-          'Referer': 'https://www.zhihu.com/people/$id',
-          'Accept': 'application/json, text/plain, */*',
-        },
-      );
-      meta['httpStatus'] = resp.status;
-      if (resp.status < 200 || resp.status >= 300) {
-        meta['responseSnippet'] = snippet(resp.body, 200);
-        return ZhihuFetchOutcome(
-          result: FetchResult(
-            route: 'zhihu/pins/$id',
-            source: 'direct',
-            ok: false,
-            items: const [],
-            httpStatus: resp.status,
-            error: _formatZhihuError(
-              resp.status,
-              resp.body,
-              _tryJson(resp.body),
-            ),
-            meta: meta,
-          ),
-          meta: meta,
+      for (var page = 0; page < 4; page++) {
+        final offset = page * 10;
+        final url =
+            'https://api.zhihu.com/pins/$id/moments?limit=10&offset=$offset';
+        final resp = await http.get(
+          url,
+          headers: {
+            'User-Agent': zhihuUserAgent,
+            'Referer': 'https://www.zhihu.com/people/$id',
+            'Accept': 'application/json, text/plain, */*',
+          },
         );
-      }
-      final decoded = jsonDecode(resp.body);
-      if (decoded is! Map) {
-        return ZhihuFetchOutcome(
-          result: FetchResult(
-            route: 'zhihu/pins/$id',
-            source: 'direct',
-            ok: false,
-            items: const [],
-            httpStatus: resp.status,
-            error: 'unexpected pins response shape',
-            meta: meta,
-          ),
-          meta: meta,
-        );
-      }
-      final data = decoded['data'];
-      final items = <FeedItem>[];
-      if (data is List) {
+        if (page == 0) {
+          meta['httpStatus'] = resp.status;
+          firstStatus = resp.status;
+        }
+        if (resp.status < 200 || resp.status >= 300) {
+          if (page == 0) {
+            meta['responseSnippet'] = snippet(resp.body, 200);
+            return ZhihuFetchOutcome(
+              result: FetchResult(
+                route: 'zhihu/pins/$id',
+                source: 'direct',
+                ok: false,
+                items: const [],
+                httpStatus: resp.status,
+                error: _formatZhihuError(
+                  resp.status,
+                  resp.body,
+                  _tryJson(resp.body),
+                ),
+                meta: meta,
+              ),
+              meta: meta,
+            );
+          }
+          meta['paginationStoppedAt'] = page + 1;
+          break;
+        }
+        final decoded = jsonDecode(resp.body);
+        if (decoded is! Map) {
+          if (page == 0) {
+            return ZhihuFetchOutcome(
+              result: FetchResult(
+                route: 'zhihu/pins/$id',
+                source: 'direct',
+                ok: false,
+                items: const [],
+                httpStatus: resp.status,
+                error: 'unexpected pins response shape',
+                meta: meta,
+              ),
+              meta: meta,
+            );
+          }
+          break;
+        }
+        final data = decoded['data'];
+        if (data is! List || data.isEmpty) break;
+        pagesFetched++;
         for (final raw in data) {
           if (raw is! Map) continue;
           final targetRaw = raw['target'] ?? raw;
@@ -724,6 +740,10 @@ class ZhihuClient {
           final target = Map<String, dynamic>.from(targetRaw);
           final created = target['created'];
           final idValue = target['id']?.toString() ?? '';
+          final link = idValue.isEmpty
+              ? ''
+              : 'https://www.zhihu.com/pin/$idValue';
+          if (link.isEmpty || !seenLinks.add(link)) continue;
           final author = (target['author'] is Map)
               ? (target['author']['name']?.toString() ?? '')
               : '';
@@ -743,7 +763,7 @@ class ZhihuClient {
           items.add(
             FeedItem(
               title: (target['excerpt_title']?.toString() ?? '').trim(),
-              link: idValue.isEmpty ? '' : 'https://www.zhihu.com/pin/$idValue',
+              link: link,
               author: author,
               content: desc,
               publishedAt: created is num
@@ -755,17 +775,12 @@ class ZhihuClient {
             ),
           );
         }
+        final paging = _pagingFrom(decoded);
+        if (_zhihuNextPath(paging) == null || data.length < 10) break;
+        await Future<void>.delayed(const Duration(milliseconds: 150));
       }
-      final firstName = items.isNotEmpty
-          ? items.first.author
-          : (data is List &&
-                    data.isNotEmpty &&
-                    data.first is Map &&
-                    (data.first['target'] is Map)
-                ? ((data.first['target']['author'] ?? const {})['name']
-                          ?.toString() ??
-                      id)
-                : id);
+      final firstName = items.isNotEmpty ? items.first.author : id;
+      meta['pagesFetched'] = pagesFetched;
       return ZhihuFetchOutcome(
         result: FetchResult(
           route: 'zhihu/pins/$id',
@@ -774,7 +789,7 @@ class ZhihuClient {
           feedTitle: '$firstName的知乎想法',
           feedLink: 'https://www.zhihu.com/people/$id/pins',
           items: items,
-          httpStatus: resp.status,
+          httpStatus: firstStatus,
           meta: meta,
         ),
         meta: meta,
@@ -797,11 +812,11 @@ class ZhihuClient {
   // ---- activities -------------------------------------------------------
 
   Future<ZhihuFetchOutcome> fetchActivities(String id) async {
-    final pathWithQuery =
+    final initialPath =
         '/api/v3/moments/$id/activities?limit=5&desktop=true&ws_qiangzhisafe=0';
     final profileUrl = 'https://www.zhihu.com/people/$id';
     final api = await _apiGetJson(
-      pathWithQuery: pathWithQuery,
+      pathWithQuery: initialPath,
       referer: profileUrl,
     );
     final meta = api.meta;
@@ -820,8 +835,8 @@ class ZhihuClient {
       );
     }
     final decoded = api.decoded;
-    final dataList = _extractDataList(decoded);
-    if (dataList == null) {
+    final firstData = _extractDataList(decoded);
+    if (firstData == null) {
       return ZhihuFetchOutcome(
         result: FetchResult(
           route: 'zhihu/activities/$id',
@@ -836,9 +851,31 @@ class ZhihuClient {
         meta: meta,
       );
     }
-    final paging = _pagingFrom(decoded);
+    final dataList = <dynamic>[...firstData];
+    var paging = _pagingFrom(decoded);
+    var pagesFetched = 1;
+    while (pagesFetched < 4) {
+      final nextPath = _zhihuNextPath(paging);
+      if (nextPath == null) break;
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      final nextApi = await _apiGetJson(
+        pathWithQuery: nextPath,
+        referer: profileUrl,
+      );
+      if (!nextApi.ok) {
+        meta['paginationStoppedAt'] = pagesFetched + 1;
+        break;
+      }
+      final nextData = _extractDataList(nextApi.decoded);
+      if (nextData == null || nextData.isEmpty) break;
+      dataList.addAll(nextData);
+      paging = _pagingFrom(nextApi.decoded);
+      pagesFetched++;
+    }
     if (paging != null) meta['paging'] = paging;
+    meta['pagesFetched'] = pagesFetched;
     final items = <FeedItem>[];
+    final seenLinks = <String>{};
     final skippedTypes = <String>[];
     String actorName = id;
     String actorHeadline = '';
@@ -935,6 +972,7 @@ class ZhihuClient {
       }
       final action = activity['action_text']?.toString() ?? '';
       final created = activity['created_time'];
+      if (link.isNotEmpty && !seenLinks.add(link)) continue;
       items.add(
         FeedItem(
           title: '$actorName$action: $title',
@@ -971,11 +1009,11 @@ class ZhihuClient {
   // ---- answers ----------------------------------------------------------
 
   Future<ZhihuFetchOutcome> fetchAnswers(String id) async {
-    final pathWithQuery =
+    final initialPath =
         '/api/v4/members/$id/answers?limit=7&include=data%5B*%5D.is_normal,content';
     final profileUrl = 'https://www.zhihu.com/people/$id';
     final api = await _apiGetJson(
-      pathWithQuery: pathWithQuery,
+      pathWithQuery: initialPath,
       referer: profileUrl,
     );
     final meta = api.meta;
@@ -994,8 +1032,8 @@ class ZhihuClient {
       );
     }
     final decoded = api.decoded;
-    final dataList = _extractDataList(decoded);
-    if (dataList == null) {
+    final firstData = _extractDataList(decoded);
+    if (firstData == null) {
       return ZhihuFetchOutcome(
         result: FetchResult(
           route: 'zhihu/answers/$id',
@@ -1009,9 +1047,31 @@ class ZhihuClient {
         meta: meta,
       );
     }
-    final paging = _pagingFrom(decoded);
+    final dataList = <dynamic>[...firstData];
+    var paging = _pagingFrom(decoded);
+    var pagesFetched = 1;
+    while (pagesFetched < 4) {
+      final nextPath = _zhihuNextPath(paging);
+      if (nextPath == null) break;
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      final nextApi = await _apiGetJson(
+        pathWithQuery: nextPath,
+        referer: profileUrl,
+      );
+      if (!nextApi.ok) {
+        meta['paginationStoppedAt'] = pagesFetched + 1;
+        break;
+      }
+      final nextData = _extractDataList(nextApi.decoded);
+      if (nextData == null || nextData.isEmpty) break;
+      dataList.addAll(nextData);
+      paging = _pagingFrom(nextApi.decoded);
+      pagesFetched++;
+    }
     if (paging != null) meta['paging'] = paging;
+    meta['pagesFetched'] = pagesFetched;
     final items = <FeedItem>[];
+    final seenLinks = <String>{};
     for (final raw in dataList) {
       if (raw is! Map) continue;
       final answer = Map<String, dynamic>.from(raw);
@@ -1022,11 +1082,13 @@ class ZhihuClient {
           ? (answer['author']['name']?.toString() ?? '')
           : '';
       final created = answer['created_time'];
+      final link =
+          'https://www.zhihu.com/question/${question['id']}/answer/${answer['id']}';
+      if (!seenLinks.add(link)) continue;
       items.add(
         FeedItem(
           title: question['title']?.toString() ?? '',
-          link:
-              'https://www.zhihu.com/question/${question['id']}/answer/${answer['id']}',
+          link: link,
           author: author,
           content: _sanitizeZhihuHtml(answer['content']?.toString() ?? ''),
           publishedAt: created is num
@@ -1090,9 +1152,9 @@ class ZhihuClient {
         'sort_by': 'created',
       },
     ).query;
-    final pathWithQuery = '/api/v4/members/$id/articles?$query';
+    final initialPath = '/api/v4/members/$id/articles?$query';
     final api = await _apiGetJson(
-      pathWithQuery: pathWithQuery,
+      pathWithQuery: initialPath,
       referer: profileUrl,
     );
     meta['articles'] = api.meta;
@@ -1111,8 +1173,8 @@ class ZhihuClient {
       );
     }
     final decoded = api.decoded;
-    final dataList = _extractDataList(decoded);
-    if (dataList == null) {
+    final firstData = _extractDataList(decoded);
+    if (firstData == null) {
       return ZhihuFetchOutcome(
         result: FetchResult(
           route: 'zhihu/posts/$id',
@@ -1126,9 +1188,31 @@ class ZhihuClient {
         meta: meta,
       );
     }
-    final paging = _pagingFrom(decoded);
+    final dataList = <dynamic>[...firstData];
+    var paging = _pagingFrom(decoded);
+    var pagesFetched = 1;
+    while (pagesFetched < 3) {
+      final nextPath = _zhihuNextPath(paging);
+      if (nextPath == null) break;
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      final nextApi = await _apiGetJson(
+        pathWithQuery: nextPath,
+        referer: profileUrl,
+      );
+      if (!nextApi.ok) {
+        meta['paginationStoppedAt'] = pagesFetched + 1;
+        break;
+      }
+      final nextData = _extractDataList(nextApi.decoded);
+      if (nextData == null || nextData.isEmpty) break;
+      dataList.addAll(nextData);
+      paging = _pagingFrom(nextApi.decoded);
+      pagesFetched++;
+    }
     if (paging != null) meta['paging'] = paging;
+    meta['pagesFetched'] = pagesFetched;
     final items = <FeedItem>[];
+    final seenLinks = <String>{};
     for (final raw in dataList) {
       if (raw is! Map) continue;
       final article = Map<String, dynamic>.from(raw);
@@ -1136,10 +1220,12 @@ class ZhihuClient {
           ? (article['author']['name']?.toString() ?? '')
           : '';
       final created = article['created'];
+      final link = 'https://zhuanlan.zhihu.com/p/${article['id']}';
+      if (!seenLinks.add(link)) continue;
       items.add(
         FeedItem(
           title: article['title']?.toString() ?? '',
-          link: 'https://zhuanlan.zhihu.com/p/${article['id']}',
+          link: link,
           author: author,
           content: _sanitizeZhihuHtml(article['content']?.toString() ?? ''),
           publishedAt: created is num
@@ -1193,6 +1279,15 @@ Map<String, dynamic>? _pagingFrom(dynamic decoded) {
     return Map<String, dynamic>.from(decoded['paging'] as Map);
   }
   return null;
+}
+
+String? _zhihuNextPath(Map<String, dynamic>? paging) {
+  if (paging == null || paging['is_end'] == true) return null;
+  final next = paging['next']?.toString() ?? '';
+  if (next.isEmpty) return null;
+  final uri = Uri.tryParse(next);
+  if (uri == null) return null;
+  return uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
 }
 
 dynamic _tryJson(String body) {

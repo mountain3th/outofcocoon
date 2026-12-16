@@ -15,6 +15,7 @@ import 'package:out_of_cocoon/data/local_fetch/local_models.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_weibo.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_xiaohongshu.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_xiaoyuzhou.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_zhihu.dart';
 import 'package:out_of_cocoon/data/models.dart';
 
 void main() {
@@ -513,4 +514,51 @@ void main() {
       expect(formatted, contains('\n\n'));
     },
   );
+
+  test('zhihu activities follow paging.next when cookie is present', () async {
+    Map<String, dynamic> activity(String id, String title) => {
+      'actor': {'name': '测试作者'},
+      'action_text': '回答了问题',
+      'created_time': 1790000000,
+      'target': {
+        'type': 'answer',
+        'id': id,
+        'question': {'id': 'q$id', 'title': title},
+        'author': {'name': '测试作者'},
+        'content': '<p>正文 $id</p>',
+      },
+    };
+    var requests = 0;
+    final client = ZhihuClient(
+      http: DirectHttp(
+        client: MockClient((request) async {
+          requests++;
+          final isSecondPage = request.url.queryParameters['offset'] == '1';
+          final payload = isSecondPage
+              ? {
+                  'data': [activity('2', '第二个回答')],
+                  'paging': {'is_end': true},
+                }
+              : {
+                  'data': [activity('1', '第一个回答')],
+                  'paging': {
+                    'is_end': false,
+                    'next': 'https://www.zhihu.com/api/v3/moments/tester/activities?limit=5&offset=1',
+                  },
+                };
+          return http.Response(
+            jsonEncode(payload),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      ),
+      cookiesRaw: 'd_c0=test; __zse_ck=test; z_c0=test',
+    );
+    final result = await client.fetchActivities('tester');
+    expect(result.result.ok, isTrue);
+    expect(result.result.items, hasLength(2));
+    expect(result.meta['pagesFetched'], 2);
+    expect(requests, 2);
+  });
 }
