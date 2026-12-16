@@ -38,6 +38,7 @@ function toApiItem(item: StoredItem): Record<string, unknown> {
     source: item.sourceName,
     channel: item.channel,
     excerpt: item.excerpt,
+    content: item.contentText,
     published_at: item.publishedAt,
     first_seen_at: item.firstSeenAt,
   };

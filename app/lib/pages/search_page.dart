@@ -1,13 +1,13 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/feed_mix.dart';
 import '../data/api_client.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
 import '../widgets/item_tile.dart';
+import 'item_detail_page.dart';
 
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key});
@@ -79,9 +79,10 @@ class _SearchPageState extends State<SearchPage> {
 
   Future<void> _openItem(ReadHubItem item) async {
     await AppScope.of(context).markItemRead(item.id);
-    final uri = Uri.tryParse(item.url);
-    if (uri == null || !uri.hasScheme) return;
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!mounted) return;
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => ItemDetailPage(item: item)));
   }
 
   void _dismissItem(ReadHubItem item) {

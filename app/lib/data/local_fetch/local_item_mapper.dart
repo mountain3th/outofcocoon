@@ -218,6 +218,9 @@ ReadHubItem? mapScrapedItem(
       : item.title;
   final title = cleanLocalTitle(rawTitle, author);
   final excerpt = localExcerpt(item.content);
+  final content = plain.isEmpty
+      ? null
+      : (plain.length > 12000 ? '${plain.substring(0, 12000)}…' : plain);
   return ReadHubItem(
     id: sha256Hex(uri),
     title: title,
@@ -226,6 +229,7 @@ ReadHubItem? mapScrapedItem(
     author: author,
     source: sourceName,
     excerpt: excerpt,
+    content: content,
     publishedAt: item.publishedAt?.toLocal() ?? now,
     firstSeenAt: now,
     platform: inferPlatformFromUrl(uri),

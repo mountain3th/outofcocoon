@@ -153,6 +153,7 @@ class ReadHubItem {
     required this.excerpt,
     required this.publishedAt,
     required this.firstSeenAt,
+    this.content,
     this.platform,
     this.channel = '未分类',
   });
@@ -164,6 +165,7 @@ class ReadHubItem {
   final String author;
   final String source;
   final String? excerpt;
+  final String? content;
   final DateTime? publishedAt;
   final DateTime? firstSeenAt;
   final SubscriptionPlatform? platform;
@@ -182,6 +184,7 @@ class ReadHubItem {
     String? author,
     String? source,
     String? excerpt,
+    String? content,
     DateTime? publishedAt,
     DateTime? firstSeenAt,
     SubscriptionPlatform? platform,
@@ -195,6 +198,7 @@ class ReadHubItem {
       author: author ?? this.author,
       source: source ?? this.source,
       excerpt: excerpt ?? this.excerpt,
+      content: content ?? this.content,
       publishedAt: publishedAt ?? this.publishedAt,
       firstSeenAt: firstSeenAt ?? this.firstSeenAt,
       platform: platform ?? this.platform,
@@ -212,6 +216,7 @@ class ReadHubItem {
     'platform': resolvedPlatform.value,
     'channel': channel,
     'excerpt': excerpt,
+    'content': content,
     'published_at': publishedAt?.toUtc().toIso8601String(),
     'first_seen_at': firstSeenAt?.toUtc().toIso8601String(),
   };
@@ -225,6 +230,9 @@ class ReadHubItem {
       json['source'] ?? json['sourceName'] ?? json['source_name'],
     );
     final excerpt = _nullableString(json['excerpt']);
+    final content = _nullableString(
+      json['content'] ?? json['content_text'] ?? json['contentText'],
+    );
     final rawChannel = _channelValue(json['channel']);
     return ReadHubItem(
       id: _string(json['id']),
@@ -234,6 +242,7 @@ class ReadHubItem {
       author: _string(json['author']),
       source: source,
       excerpt: excerpt,
+      content: content,
       publishedAt: _date(json['published_at'] ?? json['publishedAt']),
       firstSeenAt: _date(json['first_seen_at'] ?? json['firstSeenAt']),
       platform: _parsePlatform(json['platform']) ?? inferPlatformFromUrl(url),

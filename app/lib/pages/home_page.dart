@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/format.dart';
 import '../data/api_client.dart';
@@ -8,6 +7,7 @@ import '../data/models.dart';
 import '../widgets/back_to_top_button.dart';
 import '../widgets/feed_mix_view.dart';
 import 'roam_page.dart';
+import 'item_detail_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 import 'subscriptions_page.dart';
@@ -103,19 +103,12 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _openUrl(String value) async {
-    final uri = Uri.tryParse(value);
-    if (uri == null || !uri.hasScheme) {
-      _toast('链接无效');
-      return;
-    }
-    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!opened) _toast('无法打开链接');
-  }
-
   Future<void> _openItem(ReadHubItem item) async {
     await AppScope.of(context).markItemRead(item.id);
-    await _openUrl(item.url);
+    if (!mounted) return;
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => ItemDetailPage(item: item)));
   }
 
   void _dismissItem(ReadHubItem item) {

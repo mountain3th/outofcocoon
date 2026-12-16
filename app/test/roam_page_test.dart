@@ -55,5 +55,11 @@ void main() {
     expect(find.text('旧内容一'), findsOneWidget);
     expect(find.text('新内容二'), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('旧内容一'));
+    await tester.pumpAndSettle();
+    expect(find.text('条目详情'), findsOneWidget);
+    expect(find.text('回官网查看'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
