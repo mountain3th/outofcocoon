@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/format.dart';
+import '../core/theme.dart';
 import '../data/models.dart';
 
 class ItemTile extends StatelessWidget {
@@ -23,6 +24,11 @@ class ItemTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
+    final platformLabel = item.resolvedPlatform.label;
+    final platformBase = ReadHubTheme.platformColor(platformLabel);
+    final platformColor = theme.brightness == Brightness.dark
+        ? Color.lerp(platformBase, Colors.white, 0.35)!
+        : platformBase;
     final hasMenu =
         onDismiss != null ||
         (onBlockSource != null && item.source.trim().isNotEmpty);
@@ -40,7 +46,18 @@ class ItemTile extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  if (name.isNotEmpty)
+                  Text(
+                    platformLabel,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: platformColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (name.isNotEmpty) ...[
+                    Text(
+                      ' · ',
+                      style: theme.textTheme.labelSmall?.copyWith(color: muted),
+                    ),
                     Expanded(
                       child: Text(
                         name,
@@ -51,8 +68,8 @@ class ItemTile extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                    )
-                  else
+                    ),
+                  ] else
                     const Spacer(),
                   Text(
                     relativeTime(item.displayTime),
