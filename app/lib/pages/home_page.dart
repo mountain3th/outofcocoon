@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../core/format.dart';
 import '../data/api_client.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
@@ -216,12 +215,9 @@ class _HomePageState extends State<HomePage> {
                     refreshTooltip: '刷新全部平台',
                     onSettings: _openSettings,
                   ),
-                  const SizedBox(height: 44),
-                  _Header(overview: _overview, hasError: _error != null),
-                  const SizedBox(height: 28),
-                  const Divider(),
+                  const SizedBox(height: 12),
                   if (_error != null) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 8),
                     _ErrorLine(
                       message: _error!,
                       onRetry: _load,
@@ -231,8 +227,6 @@ class _HomePageState extends State<HomePage> {
                   if (_overview == null)
                     _LoadingLine(loading: _loading)
                   else ...[
-                    if (_error == null) const SizedBox(height: 4),
-                    const SizedBox(height: 20),
                     if (state.visibleItems(_overview!.items).isEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 16),
@@ -346,43 +340,6 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.overview, required this.hasError});
-
-  final Overview? overview;
-  final bool hasError;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
-    final now = DateTime.now();
-    final status = overview?.status;
-    final itemCount = overview?.items.length ?? 0;
-    final String title;
-    if (hasError && status == null) {
-      title = '连接失败';
-    } else if (status == null) {
-      title = '正在同步';
-    } else if (itemCount == 0) {
-      title = '还没有内容';
-    } else {
-      title = '每日新鲜事';
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '${chineseDate(now)} · ${weekdayLabel(now)}',
-          style: theme.textTheme.bodySmall?.copyWith(color: muted),
-        ),
-        const SizedBox(height: 8),
-        Text(title, style: theme.textTheme.headlineSmall),
-      ],
-    );
-  }
-}
-
 class _LoadingLine extends StatelessWidget {
   const _LoadingLine({required this.loading});
 
@@ -483,12 +440,6 @@ class _LocalHomeView extends StatelessWidget {
       if (state.localError != null) state.localError!,
       ...local.errors,
     ];
-    final now = DateTime.now();
-    final title = items.isEmpty
-        ? (allItems.isNotEmpty
-              ? '内容已隐藏'
-              : (refreshing ? '正在抓取本地内容' : '还没有本地内容'))
-        : '每日新鲜事';
     return Scaffold(
       floatingActionButton: showBackToTop
           ? BackToTopButton(onPressed: onBackToTop)
@@ -513,15 +464,8 @@ class _LocalHomeView extends StatelessWidget {
                     refreshTooltip: refreshTooltip,
                     onSettings: onSettings,
                   ),
-                  const SizedBox(height: 36),
-                  Text(
-                    '${chineseDate(now)} · ${weekdayLabel(now)}',
-                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(title, style: theme.textTheme.headlineSmall),
                   if (errors.isNotEmpty) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     for (final error in errors.take(3))
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
@@ -540,8 +484,7 @@ class _LocalHomeView extends StatelessWidget {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 16),
-                  const Divider(),
+                  const SizedBox(height: 12),
                   if (refreshing && items.isEmpty)
                     const _LoadingLine(loading: true)
                   else if (items.isEmpty)

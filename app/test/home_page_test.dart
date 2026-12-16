@@ -28,7 +28,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('茧外 · OutOfCocoon'), findsOneWidget);
-    expect(find.text('还没有本地内容'), findsOneWidget);
+    expect(find.text('每日新鲜事'), findsNothing);
     expect(find.text('管理订阅'), findsOneWidget);
     expect(find.text('抓取凭证设置'), findsOneWidget);
 
@@ -76,8 +76,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('每日新鲜事'), findsOneWidget);
+    expect(find.text('每日新鲜事'), findsNothing);
     expect(find.textContaining('本地 '), findsNothing);
+    expect(find.byTooltip('筛选'), findsOneWidget);
     expect(find.byTooltip('回到顶部'), findsNothing);
 
     await tester.drag(find.byType(ListView), const Offset(0, -1200));
@@ -87,6 +88,7 @@ void main() {
     await tester.tap(find.byTooltip('回到顶部'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('回到顶部'), findsNothing);
-    expect(find.text('每日新鲜事'), findsOneWidget);
+    expect(find.byTooltip('筛选'), findsOneWidget);
+    expect(find.text('第 0 条'), findsOneWidget);
   });
 }
