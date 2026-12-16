@@ -2,7 +2,6 @@ import { join } from 'node:path';
 import { loadAppConfig, loadDotEnv, parseEnv } from './config.js';
 import { openDatabase } from './db.js';
 import { createLogger } from './logger.js';
-import { createMailer } from './mailer.js';
 import { Scheduler } from './scheduler.js';
 import { ReadHubService } from './service.js';
 import { startHttpServer } from './server.js';
@@ -15,17 +14,7 @@ async function main(): Promise<void> {
   const config = loadAppConfig(env.configPath);
 
   const store = new Store(openDatabase(join(env.dataDir, 'readhub.db')));
-  const stale = store.cleanupStaleRuns();
-  if (stale > 0) log.warn('marked stale digest runs as failed', { count: stale });
-
-  let mailer;
-  try {
-    mailer = createMailer(env, log);
-  } catch (error) {
-    log.warn('SMTP not ready; digest will fail until .env is filled', { error });
-  }
-
-  const service = new ReadHubService({ env, config, store, mailer, log });
+  const service = new ReadHubService({ env, config, store, log });
   const server = await startHttpServer(service, env, log);
   const scheduler = new Scheduler(service, config, log);
   scheduler.start();
@@ -35,8 +24,6 @@ async function main(): Promise<void> {
     feeds: config.extraFeeds.length,
     config: env.configPath,
     dataDir: env.dataDir,
-    llm: Boolean(env.llm.apiKey),
-    mail: Boolean(mailer),
   });
 
   void scheduler.bootstrap();

@@ -76,22 +76,9 @@ class FeedStatus {
 }
 
 class ReadHubStatus {
-  const ReadHubStatus({
-    required this.lastIngestAt,
-    required this.lastDigestAt,
-    required this.pending,
-    required this.digestRunning,
-    required this.mailConfigured,
-    required this.llmConfigured,
-    required this.feeds,
-  });
+  const ReadHubStatus({required this.lastIngestAt, required this.feeds});
 
   final DateTime? lastIngestAt;
-  final DateTime? lastDigestAt;
-  final int pending;
-  final bool digestRunning;
-  final bool mailConfigured;
-  final bool llmConfigured;
   final List<FeedStatus> feeds;
 
   factory ReadHubStatus.fromJson(Map<String, dynamic> json) {
@@ -101,11 +88,6 @@ class ReadHubStatus {
         .toList(growable: false);
     return ReadHubStatus(
       lastIngestAt: _date(json['lastIngestAt']),
-      lastDigestAt: _date(json['lastDigestAt']),
-      pending: _int(json['pending']),
-      digestRunning: json['digestRunning'] == true,
-      mailConfigured: json['mailConfigured'] == true,
-      llmConfigured: json['llmConfigured'] == true,
       feeds: feeds,
     );
   }
@@ -122,7 +104,6 @@ class ReadHubItem {
     required this.excerpt,
     required this.publishedAt,
     required this.firstSeenAt,
-    required this.sentAt,
   });
 
   final String id;
@@ -134,15 +115,6 @@ class ReadHubItem {
   final String? excerpt;
   final DateTime? publishedAt;
   final DateTime? firstSeenAt;
-  final String? sentAt;
-
-  bool get pending => sentAt == null;
-
-  String get statusLabel {
-    if (sentAt == null) return '待推送';
-    if (sentAt == 'baseline') return '历史';
-    return '已推送';
-  }
 
   DateTime? get displayTime => publishedAt ?? firstSeenAt;
 
@@ -156,7 +128,6 @@ class ReadHubItem {
     String? excerpt,
     DateTime? publishedAt,
     DateTime? firstSeenAt,
-    String? sentAt,
   }) {
     return ReadHubItem(
       id: id ?? this.id,
@@ -168,7 +139,6 @@ class ReadHubItem {
       excerpt: excerpt ?? this.excerpt,
       publishedAt: publishedAt ?? this.publishedAt,
       firstSeenAt: firstSeenAt ?? this.firstSeenAt,
-      sentAt: sentAt ?? this.sentAt,
     );
   }
 
@@ -182,7 +152,6 @@ class ReadHubItem {
     'excerpt': excerpt,
     'published_at': publishedAt?.toUtc().toIso8601String(),
     'first_seen_at': firstSeenAt?.toUtc().toIso8601String(),
-    'sent_at': sentAt,
   };
 
   factory ReadHubItem.fromJson(Map<String, dynamic> json) {
@@ -200,42 +169,6 @@ class ReadHubItem {
       excerpt: _nullableString(json['excerpt']),
       publishedAt: _date(json['published_at'] ?? json['publishedAt']),
       firstSeenAt: _date(json['first_seen_at'] ?? json['firstSeenAt']),
-      sentAt: _nullableString(json['sent_at'] ?? json['sentAt']),
-    );
-  }
-}
-
-class Digest {
-  const Digest({
-    required this.id,
-    required this.sentAt,
-    required this.subject,
-    required this.summary,
-    required this.itemCount,
-    required this.items,
-  });
-
-  final String id;
-  final DateTime? sentAt;
-  final String subject;
-  final String? summary;
-  final int itemCount;
-  final List<ReadHubItem> items;
-
-  factory Digest.fromJson(Map<String, dynamic> json) {
-    final items = (json['items'] as List? ?? const [])
-        .map((item) => ReadHubItem.fromJson(_map(item)))
-        .where((item) => item.title.isNotEmpty)
-        .toList(growable: false);
-    return Digest(
-      id: _string(json['id']),
-      sentAt: _date(json['sent_at'] ?? json['sentAt']),
-      subject: _string(json['subject']),
-      summary: _nullableString(json['summary']),
-      itemCount: _int(json['item_count'] ?? json['itemCount']) == 0
-          ? items.length
-          : _int(json['item_count'] ?? json['itemCount']),
-      items: items,
     );
   }
 }
@@ -244,21 +177,17 @@ class Overview {
   const Overview({
     required this.generatedAt,
     required this.status,
-    required this.digest,
     required this.items,
   });
 
   final DateTime generatedAt;
   final ReadHubStatus status;
-  final Digest? digest;
   final List<ReadHubItem> items;
 
   factory Overview.fromJson(Map<String, dynamic> json) {
-    final digestJson = json['digest'];
     return Overview(
       generatedAt: _date(json['generated_at']) ?? DateTime.now(),
       status: ReadHubStatus.fromJson(_map(json['status'])),
-      digest: digestJson is Map ? Digest.fromJson(_map(digestJson)) : null,
       items: (json['items'] as List? ?? const [])
           .map((item) => ReadHubItem.fromJson(_map(item)))
           .where((item) => item.id.isNotEmpty || item.title.isNotEmpty)

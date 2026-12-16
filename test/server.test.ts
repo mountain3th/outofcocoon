@@ -13,24 +13,13 @@ const log = createLogger('error');
 const fixture = readFileSync(new URL('./fixtures/feed.xml', import.meta.url), 'utf8');
 
 async function setup(withToken = true, fetchImpl?: typeof fetch) {
-  const env = parseEnv({
-    API_TOKEN: withToken ? 'test-token' : '',
-    SMTP_USER: 'a@163.com',
-    SMTP_PASS: 'secret',
-    MAIL_FROM: 'a@163.com',
-  });
+  const env = parseEnv({ API_TOKEN: withToken ? 'test-token' : '' });
   const store = new Store(openDatabase(':memory:'));
   const config = parseAppConfig({ authors: [{ name: '派大星皮皮', zhihuId: 'xiao-peng-61-47' }] });
   const service = new ReadHubService({
     env,
     config,
     store,
-    mailer: {
-      async send() {
-        return 'message-1';
-      },
-      async verify() {},
-    },
     fetchImpl,
     now: () => new Date('2026-11-20T04:00:00.000Z'),
     log,
@@ -49,14 +38,35 @@ async function setup(withToken = true, fetchImpl?: typeof fetch) {
   };
 }
 
+function insertItem(store: Store, overrides: Record<string, unknown> = {}): void {
+  store.upsertItem(
+    {
+      id: '1',
+      canonicalUrl: 'https://www.zhihu.com/p/1',
+      url: 'https://www.zhihu.com/p/1',
+      type: 'article',
+      title: '标题',
+      author: '作者',
+      excerpt: '摘要',
+      contentText: '正文',
+      publishedAt: '2026-11-20T03:00:00.000Z',
+      sourceKey: 'k',
+      sourceName: '作者',
+      ...overrides,
+    } as Parameters<Store['upsertItem']>[0],
+    '2026-11-20T04:00:00.000Z',
+  );
+}
+
 test('healthz is public and reports status', async () => {
   const ctx = await setup();
   try {
     const response = await fetch(`${ctx.base}/healthz`);
     assert.equal(response.status, 200);
-    const body = (await response.json()) as { status: string; pending: number };
+    const body = (await response.json()) as { status: string; feeds: unknown[]; lastIngestAt: string | null };
     assert.equal(body.status, 'ok');
-    assert.equal(body.pending, 0);
+    assert.deepEqual(body.feeds, []);
+    assert.equal(body.lastIngestAt, null);
   } finally {
     ctx.close();
   }
@@ -65,44 +75,34 @@ test('healthz is public and reports status', async () => {
 test('api requires bearer token', async () => {
   const ctx = await setup();
   try {
-    const response = await fetch(`${ctx.base}/api/v1/digests/latest`);
+    const response = await fetch(`${ctx.base}/api/v1/overview`);
     assert.equal(response.status, 401);
   } finally {
     ctx.close();
   }
 });
 
-test('latest digest returns 404 before the first send', async () => {
+test('removed digest endpoints are gone', async () => {
   const ctx = await setup();
   try {
-    const response = await fetch(`${ctx.base}/api/v1/digests/latest`, {
+    const latest = await fetch(`${ctx.base}/api/v1/digests/latest`, {
       headers: { Authorization: 'Bearer test-token' },
     });
-    assert.equal(response.status, 404);
+    assert.equal(latest.status, 404);
+    const run = await fetch(`${ctx.base}/api/v1/digests/run`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    assert.equal(run.status, 404);
   } finally {
     ctx.close();
   }
 });
 
-test('api returns pending items', async () => {
+test('api returns items', async () => {
   const ctx = await setup();
   try {
-    ctx.store.upsertItem(
-      {
-        id: '1',
-        canonicalUrl: 'https://www.zhihu.com/p/1',
-        url: 'https://www.zhihu.com/p/1',
-        type: 'article',
-        title: '标题',
-        author: '作者',
-        excerpt: '摘要',
-        contentText: '正文',
-        publishedAt: '2026-11-20T03:00:00.000Z',
-        sourceKey: 'k',
-        sourceName: '作者',
-      },
-      '2026-11-20T04:00:00.000Z',
-    );
+    insertItem(ctx.store);
     const response = await fetch(`${ctx.base}/api/v1/items?limit=10`, {
       headers: { Authorization: 'Bearer test-token' },
     });
@@ -127,40 +127,25 @@ test('api returns 503 when API_TOKEN is not configured', async () => {
   }
 });
 
-test('overview returns status, digest and enriched items', async () => {
+test('overview returns status and enriched items', async () => {
   const ctx = await setup();
   try {
-    ctx.store.upsertItem(
-      {
-        id: '1',
-        canonicalUrl: 'https://www.zhihu.com/p/1',
-        url: 'https://www.zhihu.com/p/1',
-        type: 'article',
-        title: '标题',
-        author: '作者',
-        excerpt: '摘要',
-        contentText: '正文',
-        publishedAt: '2026-11-20T03:00:00.000Z',
-        sourceKey: 'k',
-        sourceName: '作者',
-      },
-      '2026-11-20T04:00:00.000Z',
-    );
+    insertItem(ctx.store);
     const response = await fetch(`${ctx.base}/api/v1/overview?limit=10`, {
       headers: { Authorization: 'Bearer test-token' },
     });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('access-control-allow-origin'), '*');
     const body = (await response.json()) as {
-      status: { pending: number; feeds: unknown[] };
-      digest: unknown;
-      items: Array<{ title: string; excerpt: string; sent_at: string | null }>;
+      status: { lastIngestAt: string | null; feeds: unknown[] };
+      items: Array<{ title: string; excerpt: string }>;
     };
-    assert.equal(body.status.pending, 1);
-    assert.equal(body.digest, null);
+    assert.equal(body.status.lastIngestAt, null);
+    assert.deepEqual(body.status.feeds, []);
+    assert.equal('digest' in body, false);
     assert.equal(body.items[0]?.title, '标题');
     assert.equal(body.items[0]?.excerpt, '摘要');
-    assert.equal(body.items[0]?.sent_at, null);
+    assert.equal('sent_at' in (body.items[0] as object), false);
   } finally {
     ctx.close();
   }
@@ -242,7 +227,6 @@ test('api manages subscriptions', async () => {
   }
 });
 
-
 test('refresh endpoint fetches one subscription immediately', async () => {
   const feedFetch = (async () =>
     new Response(fixture, {
@@ -266,7 +250,7 @@ test('refresh endpoint fetches one subscription immediately', async () => {
     assert.equal(refreshBody.summary.feeds, 1);
     assert.equal(refreshBody.summary.ok, 1);
     assert.equal(refreshBody.summary.inserted, 4);
-    assert.equal(ctx.store.countPending(), 3);
+    assert.equal(ctx.store.countItems(), 4);
   } finally {
     ctx.close();
   }
@@ -306,22 +290,11 @@ test('creating a subscription with refresh=1 fetches it immediately', async () =
 test('api searches stored items by title, excerpt and author', async () => {
   const ctx = await setup();
   try {
-    ctx.store.upsertItem(
-      {
-        id: '1',
-        canonicalUrl: 'https://www.zhihu.com/p/1',
-        url: 'https://www.zhihu.com/p/1',
-        type: 'article',
-        title: 'DeepSeek V4 解读',
-        author: '派大星皮皮',
-        excerpt: '关于模型能力的讨论',
-        contentText: '正文内容',
-        publishedAt: '2026-11-20T03:00:00.000Z',
-        sourceKey: 'k',
-        sourceName: '派大星皮皮',
-      },
-      '2026-11-20T04:00:00.000Z',
-    );
+    insertItem(ctx.store, {
+      title: 'DeepSeek V4 解读',
+      author: '派大星皮皮',
+      excerpt: '关于模型能力的讨论',
+    });
     const auth = { Authorization: 'Bearer test-token' };
     const hit = await fetch(`${ctx.base}/api/v1/items?q=DeepSeek`, { headers: auth });
     assert.equal(hit.status, 200);

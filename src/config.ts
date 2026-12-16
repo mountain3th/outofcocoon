@@ -31,35 +31,11 @@ export interface ExtraFeed {
 export interface AppConfig {
   timezone: string;
   ingestCron: string;
-  digestCron: string;
-  digestRetryCron: string;
-  initialLookbackHours: number;
-  sendWhenEmpty: boolean;
-  maxItemsPerDigest: number;
-  llmMaxItems: number;
   authors: AuthorConfig[];
   extraFeeds: ExtraFeed[];
 }
 
-export interface SmtpSettings {
-  host: string;
-  port: number;
-  secure: boolean;
-  user?: string;
-  pass?: string;
-  from?: string;
-  to?: string;
-}
-
-export interface LlmSettings {
-  baseUrl: string;
-  model: string;
-  apiKey?: string;
-}
-
 export interface Env {
-  smtp: SmtpSettings;
-  llm: LlmSettings;
   apiToken?: string;
   rsshubBaseUrl: string;
   port: number;
@@ -78,29 +54,6 @@ const emptyToUndefined = (value: unknown): unknown => {
 const optionalString = z.preprocess(emptyToUndefined, z.string().min(1).optional());
 
 const envSchema = z.object({
-  SMTP_HOST: z.preprocess(emptyToUndefined, z.string().min(1).default('smtp.163.com')),
-  SMTP_PORT: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(65535).default(465)),
-  SMTP_SECURE: z.preprocess(emptyToUndefined, z.string().default('true')),
-  SMTP_USER: optionalString,
-  SMTP_PASS: optionalString,
-  MAIL_FROM: optionalString,
-  MAIL_TO: optionalString,
-  LLM_BASE_URL: z.preprocess(
-    emptyToUndefined,
-    z
-      .string()
-      .default('https://opencode.ai/inference/openai/v1')
-      .refine((value) => {
-        try {
-          new URL(value);
-          return true;
-        } catch {
-          return false;
-        }
-      }, 'LLM_BASE_URL must be a valid URL'),
-  ),
-  LLM_MODEL: z.preprocess(emptyToUndefined, z.string().min(1).default('deepseek-v4.1-flash')),
-  LLM_API_KEY: optionalString,
   API_TOKEN: optionalString,
   RSSHUB_BASE_URL: z.preprocess(
     emptyToUndefined,
@@ -140,25 +93,7 @@ export function parseEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new ConfigError(`invalid environment: ${details}`);
   }
   const value = parsed.data;
-  const secureRaw = String(value.SMTP_SECURE).toLowerCase();
-  if (!['true', 'false', '1', '0', 'yes', 'no'].includes(secureRaw)) {
-    throw new ConfigError('SMTP_SECURE must be true or false');
-  }
   return {
-    smtp: {
-      host: value.SMTP_HOST,
-      port: value.SMTP_PORT,
-      secure: ['true', '1', 'yes'].includes(secureRaw),
-      user: value.SMTP_USER,
-      pass: value.SMTP_PASS,
-      from: value.MAIL_FROM,
-      to: value.MAIL_TO ?? value.MAIL_FROM,
-    },
-    llm: {
-      baseUrl: value.LLM_BASE_URL.replace(/\/+$/, ''),
-      model: value.LLM_MODEL,
-      apiKey: value.LLM_API_KEY,
-    },
     apiToken: value.API_TOKEN,
     rsshubBaseUrl: value.RSSHUB_BASE_URL.replace(/\/+$/, ''),
     port: value.PORT,
@@ -199,12 +134,6 @@ const extraFeedSchema = z.object({
 const configSchema = z.object({
   timezone: z.string().default('Asia/Shanghai'),
   ingestCron: z.string().default('0 * * * *'),
-  digestCron: z.string().default('0 19 * * *'),
-  digestRetryCron: z.string().default('0 21 * * *'),
-  initialLookbackHours: z.number().int().min(0).max(24 * 30).default(24),
-  sendWhenEmpty: z.boolean().default(false),
-  maxItemsPerDigest: z.number().int().min(1).max(200).default(30),
-  llmMaxItems: z.number().int().min(1).max(100).default(30),
   authors: z.array(authorSchema).min(1, 'at least one author is required'),
   extraFeeds: z.array(extraFeedSchema).default([]),
 });
@@ -235,8 +164,6 @@ export function parseAppConfig(raw: unknown): AppConfig {
   const config = parsed.data;
   assertTimezone(config.timezone);
   assertCron(config.ingestCron, config.timezone, 'ingestCron');
-  assertCron(config.digestCron, config.timezone, 'digestCron');
-  assertCron(config.digestRetryCron, config.timezone, 'digestRetryCron');
 
   const activeAuthors = config.authors.filter((author) => author.enabled);
   if (activeAuthors.length === 0 && config.extraFeeds.length === 0) {
@@ -256,12 +183,4 @@ export function loadAppConfig(path: string): AppConfig {
     throw new ConfigError(`failed to parse ${path}: ${(error as Error).message}`);
   }
   return parseAppConfig(raw);
-}
-
-export function mailConfigured(env: Env): boolean {
-  return Boolean(env.smtp.user && env.smtp.pass && env.smtp.from);
-}
-
-export function llmConfigured(env: Env): boolean {
-  return Boolean(env.llm.apiKey);
 }

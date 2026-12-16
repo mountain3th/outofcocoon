@@ -118,7 +118,7 @@ class _SettingsPageState extends State<SettingsPage> {
       final overview = await api.fetchOverview();
       if (!mounted) return;
       _setMessage(
-        '连接成功，${overview.status.feeds.length} 位作者，${overview.status.pending} 条待推送。',
+        '连接成功，${overview.status.feeds.length} 位作者，${overview.items.length} 条内容。',
       );
     } on ApiException catch (error) {
       if (mounted) _setMessage(error.message, isError: true);

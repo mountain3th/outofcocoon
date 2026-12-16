@@ -18,7 +18,6 @@ void main() {
       excerpt: '在周四大跳水后，周五不出意外地回调。',
       publishedAt: null,
       firstSeenAt: null,
-      sentAt: null,
     );
 
     await tester.pumpWidget(
@@ -30,7 +29,6 @@ void main() {
 
     expect(find.text('回答'), findsOneWidget);
     expect(find.text('如何看待 2026 年 12 月 14 日 A 股行情？'), findsOneWidget);
-    expect(find.textContaining('待推送'), findsOneWidget);
     expect(find.textContaining('周四大跳水'), findsOneWidget);
   });
 }

@@ -39,7 +39,6 @@ function toApiItem(item: StoredItem): Record<string, unknown> {
     excerpt: item.excerpt,
     published_at: item.publishedAt,
     first_seen_at: item.firstSeenAt,
-    sent_at: item.sentAt,
   };
 }
 
@@ -128,39 +127,11 @@ export function createHttpServer(service: ReadHubService, env: Env, log: Logger 
         return;
       }
 
-      if (url.pathname === '/api/v1/digests/latest' && method === 'GET') {
-        const digest = service.latestDigestForApi();
-        if (!digest) {
-          sendJson(res, 404, { error: 'no digest sent yet' });
-          return;
-        }
-        sendJson(res, 200, digest);
-        return;
-      }
-
-      if (url.pathname === '/api/v1/digests/run' && method === 'POST') {
-        const status = service.status();
-        if (status.digestRunning) {
-          sendJson(res, 409, { error: 'digest already running' });
-          return;
-        }
-        if (!status.mailConfigured) {
-          sendJson(res, 503, { error: 'SMTP is not configured' });
-          return;
-        }
-        void service.runDigest({ trigger: 'api' }).catch((error: unknown) => {
-          log.error('api-triggered digest failed', { error });
-        });
-        sendJson(res, 202, { status: 'started' });
-        return;
-      }
-
       if (url.pathname === '/api/v1/overview' && method === 'GET') {
         const status = service.status();
         sendJson(res, 200, {
           generated_at: new Date().toISOString(),
           status,
-          digest: service.latestDigestForApi(),
           items: service.listItems(null, parseLimit(url)).map(toApiItem),
         });
         return;
@@ -240,7 +211,6 @@ export function createHttpServer(service: ReadHubService, env: Env, log: Logger 
       }
 
       if (
-        url.pathname.startsWith('/api/v1/digests') ||
         url.pathname.startsWith('/api/v1/items') ||
         url.pathname.startsWith('/api/v1/overview') ||
         url.pathname.startsWith('/api/v1/subscriptions')

@@ -2,7 +2,7 @@
   "name": "readhub",
   "version": "0.1.0",
   "private": true,
-  "description": "Private RSSHub -> daily LLM digest -> email pipeline",
+  "description": "Private RSSHub feed ingest and reading API",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -17,14 +17,12 @@
   },
   "dependencies": {
     "croner": "11.0.1",
-    "nodemailer": "10.6.0",
     "rss-parser": "3.13.0",
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.10.0",
-    "@types/nodemailer": "^8.0.0",
     "tsx": "4.23.15",
     "typescript": "5.9.3"
   }

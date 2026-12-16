@@ -67,7 +67,6 @@ void main() {
     expect(mapped.excerpt, '正文摘要 & 更多');
     expect(mapped.author, '我在阳台晒腊肉');
     expect(mapped.source, '我在阳台晒腊肉');
-    expect(mapped.sentAt, 'local');
     expect(mapped.firstSeenAt, now);
     final again = mapScrapedItem(item, sourceName: '我在阳台晒腊肉', now: now);
     expect(again!.id, mapped.id);
@@ -118,7 +117,6 @@ void main() {
       excerpt: '摘要',
       publishedAt: DateTime.utc(2026, 12, 15, 1),
       firstSeenAt: DateTime.utc(2026, 12, 15, 2),
-      sentAt: 'local',
     );
     await store.save(
       initial.copyWith(
@@ -162,7 +160,6 @@ void main() {
               excerpt: '今天缩量',
               publishedAt: DateTime.utc(2026, 12, 15),
               firstSeenAt: DateTime.utc(2026, 12, 15),
-              sentAt: 'local',
             ),
           ],
         ),

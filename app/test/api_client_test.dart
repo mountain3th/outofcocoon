@@ -19,8 +19,7 @@ void main() {
         return http.Response(
           jsonEncode({
             'generated_at': '2026-12-13T12:00:00.000Z',
-            'status': {'pending': 1, 'feeds': []},
-            'digest': null,
+            'status': {'feeds': []},
             'items': [
               {'id': '1', 'title': '测试条目', 'type': 'article'},
             ],
@@ -37,7 +36,7 @@ void main() {
       );
       final overview = await api.fetchOverview(limit: 12);
 
-      expect(overview.status.pending, 1);
+      expect(overview.status.feeds, isEmpty);
       expect(overview.items.single.title, '测试条目');
     },
   );

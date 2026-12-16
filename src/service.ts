@@ -1,19 +1,6 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import {
-  llmConfigured,
-  mailConfigured,
-  type AppConfig,
-  type Env,
-  type ItemType,
-  type SourceKind,
-} from './config.js';
-import { formatDateLabel, formatDateTime, truncate } from './html.js';
-import { summarizeItems, type LlmItem } from './llm.js';
+import type { AppConfig, Env, ItemType, SourceKind } from './config.js';
 import { logger as defaultLogger, type Logger } from './logger.js';
-import type { Mailer } from './mailer.js';
 import { normalizeFeedItem } from './normalize.js';
-import { renderHtml, renderSubject, renderText, type DigestItemView, type DigestView } from './render.js';
 import { buildBilibiliFeedUrl, buildFeedUrl, checkRsshub, checkZhihuCookie, fetchFeed } from './rsshub.js';
 import type { Store } from './store.js';
 import {
@@ -50,22 +37,6 @@ export interface IngestSummary {
   durationMs: number;
 }
 
-export interface DigestOptions {
-  dryRun?: boolean;
-  noLlm?: boolean;
-  trigger?: string;
-}
-
-export interface DigestOutcome {
-  status: 'sent' | 'skipped' | 'failed' | 'dry_run' | 'running';
-  runId?: string;
-  itemCount: number;
-  subject?: string;
-  summary?: string | null;
-  error?: string;
-  outbox?: { html: string; text: string };
-}
-
 export interface CheckResult {
   name: string;
   level: 'ok' | 'warn' | 'error';
@@ -79,19 +50,13 @@ export interface CheckReport {
 
 export interface ServiceStatus {
   lastIngestAt: string | null;
-  lastDigestAt: string | null;
-  pending: number;
-  digestRunning: boolean;
   feeds: Array<{ key: string; name: string; lastError: string | null; lastSuccessAt: string | null; itemCount: number }>;
-  mailConfigured: boolean;
-  llmConfigured: boolean;
 }
 
 export interface ServiceDeps {
   env: Env;
   config: AppConfig;
   store: Store;
-  mailer?: Mailer;
   fetchImpl?: typeof fetch;
   now?: () => Date;
   log?: Logger;
@@ -161,7 +126,6 @@ export class ReadHubService {
   private readonly now: () => Date;
   private lastIngestAt: string | null = null;
   private ingestRunning = false;
-  private digestRunning = false;
 
   constructor(private readonly deps: ServiceDeps) {
     this.log = deps.log ?? defaultLogger;
@@ -221,17 +185,8 @@ export class ReadHubService {
     return true;
   }
 
-  get isDigestRunning(): boolean {
-    return this.digestRunning;
-  }
-
   get isIngestRunning(): boolean {
     return this.ingestRunning;
-  }
-
-  retryNeeded(): boolean {
-    const last = this.deps.store.lastDigestRun();
-    return last?.status === 'failed' && this.deps.store.countPending() > 0;
   }
 
   async ingest(
@@ -259,17 +214,6 @@ export class ReadHubService {
     const started = Date.now();
     const now = this.now();
     const seenAt = now.toISOString();
-    const hasSentDigest = this.deps.store.lastSuccessfulDigestAt() !== null;
-    // Feeds that have succeeded before already passed their own initial lookback window.
-    // A newly added author therefore behaves like a first run instead of flooding the digest
-    // with everything RSSHub currently returns.
-    const knownFeeds = new Set(
-      this.deps.store
-        .feedStates()
-        .filter((state) => state.lastSuccessAt !== null)
-        .map((state) => state.feedKey),
-    );
-    const cutoff = new Date(now.getTime() - this.deps.config.initialLookbackHours * 3600_000);
     const summary: IngestSummary = {
       feeds: targets.length,
       ok: 0,
@@ -307,10 +251,7 @@ export class ReadHubService {
               summary.filtered += 1;
               continue;
             }
-            const baseline =
-              (!hasSentDigest || !knownFeeds.has(target.key)) &&
-              normalized.item.publishedAt < cutoff.toISOString();
-            const result = this.deps.store.upsertItem(normalized.item, seenAt, { baseline });
+            const result = this.deps.store.upsertItem(normalized.item, seenAt);
             if (result === 'inserted') summary.inserted += 1;
             else summary.updated += 1;
           }
@@ -344,196 +285,6 @@ export class ReadHubService {
     } finally {
       this.ingestRunning = false;
     }
-  }
-
-  async runDigest(options: DigestOptions = {}): Promise<DigestOutcome> {
-    if (this.digestRunning) {
-      this.log.warn('digest skipped: already running', { trigger: options.trigger });
-      return { status: 'running', itemCount: 0 };
-    }
-    this.digestRunning = true;
-    const now = this.now();
-
-    try {
-      const items = this.deps.store.pendingItems(this.deps.config.maxItemsPerDigest);
-      const totalPending = this.deps.store.countPending();
-
-      if (options.dryRun) {
-        const view = await this.buildView(items, totalPending, now, options.noLlm ?? false);
-        const outbox = await this.writeOutbox(view, now);
-        this.log.info('digest dry run written', { items: items.length, ...outbox });
-        return {
-          status: 'dry_run',
-          itemCount: items.length,
-          subject: renderSubject(view),
-          summary: view.summary,
-          outbox,
-        };
-      }
-
-      const runId = this.deps.store.createDigestRun();
-      try {
-        if (items.length === 0 && !this.deps.config.sendWhenEmpty) {
-          this.deps.store.finishDigestRun(runId, 'skipped', { itemCount: 0, error: 'no new items' });
-          this.log.info('digest skipped: no new items', { runId });
-          return { status: 'skipped', runId, itemCount: 0 };
-        }
-        if (!mailConfigured(this.deps.env) || !this.deps.mailer) {
-          throw new Error('SMTP is not configured: fill SMTP_USER, SMTP_PASS and MAIL_FROM in .env');
-        }
-
-        const view = await this.buildView(items, totalPending, now, options.noLlm ?? false);
-        const subject = renderSubject(view);
-        const html = renderHtml(view);
-        const text = renderText(view);
-        const messageId = await this.deps.mailer.send({ subject, html, text });
-        const sentAt = this.now().toISOString();
-        const marked = this.deps.store.markSent(
-          items.map((item) => item.id),
-          runId,
-          sentAt,
-        );
-        this.deps.store.finishDigestRun(runId, 'sent', {
-          itemCount: items.length,
-          subject,
-          summary: view.summary,
-          itemsJson: JSON.stringify(view.items),
-        });
-        this.log.info('digest sent', {
-          runId,
-          itemCount: items.length,
-          marked,
-          messageId,
-          subject,
-          llm: view.summary ? 'ok' : 'fallback',
-          trigger: options.trigger,
-        });
-        return {
-          status: 'sent',
-          runId,
-          itemCount: items.length,
-          subject,
-          summary: view.summary,
-        };
-      } catch (error) {
-        const message = (error as Error).message;
-        this.deps.store.finishDigestRun(runId, 'failed', { itemCount: items.length, error: message });
-        this.log.error('digest failed', { runId, error: message, trigger: options.trigger });
-        return { status: 'failed', runId, itemCount: items.length, error: message };
-      }
-    } finally {
-      this.digestRunning = false;
-    }
-  }
-
-  private async buildView(
-    items: ReturnType<Store['pendingItems']>,
-    totalPending: number,
-    now: Date,
-    noLlm: boolean,
-  ): Promise<DigestView> {
-    const llmItems: LlmItem[] = items.slice(0, this.deps.config.llmMaxItems).map((item) => ({
-      id: item.id,
-      author: item.author,
-      type: item.type,
-      title: item.title,
-      publishedAt: item.publishedAt,
-      text: item.contentText,
-    }));
-
-    let summary: string | null = null;
-    let summaryError: string | null = null;
-    if (!noLlm && llmItems.length > 0) {
-      const result = await summarizeItems(llmItems, this.deps.env.llm, {
-        fetchImpl: this.deps.fetchImpl,
-        log: this.log,
-      });
-      summary = result.summary;
-      summaryError = result.error;
-    } else if (noLlm) {
-      summaryError = 'LLM disabled by flag';
-    }
-
-    const feedErrors = this.deps.store
-      .feedStates()
-      .filter((state) => state.lastError)
-      .map((state) => `${this.feedNames.get(state.feedKey) ?? state.feedKey}: ${truncate(state.lastError ?? '', 90)}`);
-
-    const viewItems: DigestItemView[] = items.map((item) => ({
-      id: item.id,
-      title: item.title,
-      url: item.url,
-      type: item.type,
-      author: item.author,
-      publishedAt: item.publishedAt,
-      excerpt: item.excerpt,
-      sourceName: item.sourceName,
-    }));
-
-    return {
-      dateLabel: formatDateLabel(now, this.deps.config.timezone),
-      generatedAt: `${formatDateTime(now, this.deps.config.timezone)} (${this.deps.config.timezone})`,
-      timezone: this.deps.config.timezone,
-      items: viewItems,
-      totalPending,
-      summary,
-      summaryError,
-      feedErrors,
-    };
-  }
-
-  private async writeOutbox(view: DigestView, now: Date): Promise<{ html: string; text: string }> {
-    const dir = join(this.deps.env.dataDir, 'outbox');
-    await mkdir(dir, { recursive: true });
-    const stamp = now.toISOString().replace(/[:.]/g, '-');
-    const htmlPath = join(dir, `readhub-${stamp}.html`);
-    const textPath = join(dir, `readhub-${stamp}.txt`);
-    await writeFile(htmlPath, renderHtml(view), 'utf8');
-    await writeFile(textPath, renderText(view), 'utf8');
-    return { html: htmlPath, text: textPath };
-  }
-
-  async sendTestEmail(): Promise<string> {
-    if (!this.deps.mailer || !mailConfigured(this.deps.env)) {
-      throw new Error('SMTP is not configured: fill SMTP_USER, SMTP_PASS and MAIL_FROM in .env');
-    }
-    const now = this.now();
-    const view: DigestView = {
-      dateLabel: formatDateLabel(now, this.deps.config.timezone),
-      generatedAt: `${formatDateTime(now, this.deps.config.timezone)} (${this.deps.config.timezone})`,
-      timezone: this.deps.config.timezone,
-      items: [
-        {
-          id: 'test-1',
-          title: '测试：如何验证 ReadHub 邮件排版？',
-          url: 'https://www.zhihu.com/question/1/answer/1',
-          type: 'answer',
-          author: 'ReadHub',
-          publishedAt: now.toISOString(),
-          excerpt: '这是一条测试条目，用于检查类型徽章、标题、摘要与链接的排版。',
-          sourceName: 'ReadHub 测试',
-        },
-        {
-          id: 'test-2',
-          title: '测试：想法类型',
-          url: 'https://www.zhihu.com/pin/1',
-          type: 'pin',
-          author: 'ReadHub',
-          publishedAt: now.toISOString(),
-          excerpt: '如果你收到这封邮件，说明 163 SMTP、HTML 渲染和纯文本备份都工作正常。',
-          sourceName: 'ReadHub 测试',
-        },
-      ],
-      totalPending: 2,
-      summary: '这是一封 ReadHub 测试邮件，用于确认 SMTP 配置与邮件排版；正式推送会在每天 19:00 发送。',
-      summaryError: null,
-      feedErrors: [],
-    };
-    return this.deps.mailer.send({
-      subject: `ReadHub · 测试邮件 · ${view.dateLabel}`,
-      html: renderHtml(view),
-      text: renderText(view),
-    });
   }
 
   async check(): Promise<CheckReport> {
@@ -571,34 +322,10 @@ export class ReadHubService {
       }
     }
 
-    if (!mailConfigured(this.deps.env) || !this.deps.mailer) {
-      checks.push({
-        name: 'smtp',
-        level: 'error',
-        detail: 'not configured: SMTP_USER / SMTP_PASS / MAIL_FROM are required',
-      });
-    } else {
-      try {
-        await this.deps.mailer.verify();
-        checks.push({ name: 'smtp', level: 'ok', detail: `verified ${this.deps.env.smtp.host}:${this.deps.env.smtp.port}` });
-      } catch (error) {
-        checks.push({ name: 'smtp', level: 'error', detail: (error as Error).message });
-      }
-    }
-
-    checks.push({
-      name: 'llm',
-      level: llmConfigured(this.deps.env) ? 'ok' : 'warn',
-      detail: llmConfigured(this.deps.env)
-        ? `${this.deps.env.llm.model} @ ${this.deps.env.llm.baseUrl} (key present; live call not executed)`
-        : 'LLM_API_KEY not set; digest will fall back to a plain list',
-    });
-
-    const last = this.deps.store.latestDigest();
     checks.push({
       name: 'database',
       level: 'ok',
-      detail: `pending=${this.deps.store.countPending()}, lastDigest=${last?.finishedAt ?? 'never'}`,
+      detail: `items=${this.deps.store.countItems()}`,
     });
 
     return { ok: checks.every((check) => check.level !== 'error'), checks };
@@ -607,9 +334,6 @@ export class ReadHubService {
   status(): ServiceStatus {
     return {
       lastIngestAt: this.lastIngestAt,
-      lastDigestAt: this.deps.store.lastSuccessfulDigestAt(),
-      pending: this.deps.store.countPending(),
-      digestRunning: this.digestRunning,
       feeds: this.deps.store.feedStates().filter((state) => this.feedNames.has(state.feedKey)).map((state) => ({
         key: state.feedKey,
         name: this.feedNames.get(state.feedKey) ?? state.feedKey,
@@ -617,8 +341,6 @@ export class ReadHubService {
         lastSuccessAt: state.lastSuccessAt,
         itemCount: state.itemCount,
       })),
-      mailConfigured: mailConfigured(this.deps.env),
-      llmConfigured: llmConfigured(this.deps.env),
     };
   }
 
@@ -628,25 +350,5 @@ export class ReadHubService {
 
   searchItems(query: string, limit: number): ReturnType<Store['searchItems']> {
     return this.deps.store.searchItems(query, limit);
-  }
-
-  latestDigestForApi(): Record<string, unknown> | null {    const digest = this.deps.store.latestDigest();
-    if (!digest) return null;
-    let items: unknown = [];
-    if (digest.itemsJson) {
-      try {
-        items = JSON.parse(digest.itemsJson);
-      } catch {
-        items = [];
-      }
-    }
-    return {
-      id: digest.id,
-      sent_at: digest.finishedAt,
-      subject: digest.subject,
-      summary: digest.summary,
-      item_count: digest.itemCount,
-      items,
-    };
   }
 }

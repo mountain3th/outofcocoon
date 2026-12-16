@@ -160,6 +160,5 @@ ReadHubItem? mapScrapedItem(
     excerpt: excerpt,
     publishedAt: item.publishedAt?.toLocal() ?? now,
     firstSeenAt: now,
-    sentAt: 'local',
   );
 }

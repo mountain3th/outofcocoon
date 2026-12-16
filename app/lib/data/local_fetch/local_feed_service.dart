@@ -122,10 +122,7 @@ class LocalFeedService {
         final existing = merged[item.id];
         merged[item.id] = existing == null
             ? item
-            : item.copyWith(
-                firstSeenAt: existing.firstSeenAt,
-                sentAt: existing.sentAt ?? 'local',
-              );
+            : item.copyWith(firstSeenAt: existing.firstSeenAt);
       }
       final items = merged.values.toList()
         ..sort((a, b) {

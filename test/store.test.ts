@@ -34,46 +34,24 @@ test('Store deduplicates by canonical URL and keeps first_seen_at', () => {
     assert.equal(items.length, 1);
     assert.equal(items[0]?.title, '新标题');
     assert.equal(items[0]?.firstSeenAt, '2026-11-20T04:00:00.000Z');
+    assert.equal(store.countItems(), 1);
   } finally {
     store.close();
   }
 });
 
-test('baseline items are not pending and sent items are excluded', () => {
+test('Store searches and deletes items by source key', () => {
   const store = new Store(openDatabase(':memory:'));
   try {
-    store.upsertItem(item({ id: 'old', canonicalUrl: 'https://www.zhihu.com/p/1' }), '2026-11-20T04:00:00.000Z', {
-      baseline: true,
-    });
-    store.upsertItem(item({ id: 'new', canonicalUrl: 'https://www.zhihu.com/p/2' }), '2026-11-20T04:00:00.000Z');
-    assert.equal(store.countPending(), 1);
-    assert.equal(store.pendingItems(10)[0]?.id, 'new');
-
-    store.markSent(['new'], 'run-1', '2026-11-20T12:00:00.000Z');
-    assert.equal(store.countPending(), 0);
-    assert.equal(store.markSent(['new'], 'run-1', '2026-11-20T12:00:00.000Z'), 0);
-  } finally {
-    store.close();
-  }
-});
-
-test('digest runs track sent state and latest digest', () => {
-  const store = new Store(openDatabase(':memory:'));
-  try {
-    const failed = store.createDigestRun();
-    store.finishDigestRun(failed, 'failed', { error: 'smtp down' });
-    assert.equal(store.lastDigestRun()?.status, 'failed');
-    assert.equal(store.latestDigest(), null);
-
-    const sent = store.createDigestRun();
-    store.finishDigestRun(sent, 'sent', {
-      itemCount: 2,
-      subject: 'ReadHub',
-      summary: '综述',
-      itemsJson: '[]',
-    });
-    assert.equal(store.latestDigest()?.id, sent);
-    assert.equal(store.lastSuccessfulDigestAt()?.length, 24);
+    store.upsertItem(item({ id: 'a', canonicalUrl: 'https://www.zhihu.com/p/1', title: 'DeepSeek 解读' }), '2026-11-20T04:00:00.000Z');
+    store.upsertItem(
+      item({ id: 'b', canonicalUrl: 'https://www.zhihu.com/p/2', sourceKey: 'other:activities', author: '其他作者' }),
+      '2026-11-20T04:00:00.000Z',
+    );
+    assert.equal(store.searchItems('DeepSeek', 10).length, 1);
+    assert.equal(store.searchItems('其他作者', 10).length, 1);
+    assert.equal(store.deleteItemsBySourceKeys(['author:activities']), 1);
+    assert.equal(store.countItems(), 1);
   } finally {
     store.close();
   }
@@ -89,17 +67,6 @@ test('feed state records failures and clears them on success', () => {
     assert.equal(state?.lastError, null);
     assert.equal(state?.itemCount, 3);
     assert.equal(state?.lastSuccessAt, '2026-11-20T05:00:00.000Z');
-  } finally {
-    store.close();
-  }
-});
-
-test('cleanupStaleRuns marks running runs failed', () => {
-  const store = new Store(openDatabase(':memory:'));
-  try {
-    store.createDigestRun();
-    assert.equal(store.cleanupStaleRuns(), 1);
-    assert.equal(store.lastDigestRun()?.status, 'failed');
   } finally {
     store.close();
   }

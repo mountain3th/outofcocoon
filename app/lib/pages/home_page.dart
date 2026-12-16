@@ -162,14 +162,12 @@ class _HomePageState extends State<HomePage> {
                   else ...[
                     if (_error == null) const SizedBox(height: 4),
                     const SizedBox(height: 20),
-                    _DigestBlock(digest: _overview!.digest),
-                    const SizedBox(height: 28),
                     const Divider(),
                     const SizedBox(height: 20),
                     _ItemsSection(overview: _overview!, onOpenUrl: _openUrl),
                     const SizedBox(height: 32),
                     Text(
-                      '每天 19:00 更新',
+                      '由 ReadHub 后端定时采集',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
@@ -240,15 +238,16 @@ class _Header extends StatelessWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     final now = DateTime.now();
     final status = overview?.status;
+    final itemCount = overview?.items.length ?? 0;
     final String title;
     if (hasError && status == null) {
       title = '连接失败';
     } else if (status == null) {
       title = '正在同步';
-    } else if (status.pending > 0) {
-      title = '有 ${status.pending} 条新动态';
+    } else if (itemCount == 0) {
+      title = '还没有内容';
     } else {
-      title = '今天没有新动态';
+      title = '$itemCount 条内容';
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -266,53 +265,6 @@ class _Header extends StatelessWidget {
             style: theme.textTheme.bodySmall?.copyWith(color: muted),
           ),
         ],
-      ],
-    );
-  }
-}
-
-class _DigestBlock extends StatelessWidget {
-  const _DigestBlock({required this.digest});
-
-  final Digest? digest;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
-    if (digest == null) {
-      return Text(
-        '今天还没有生成日报。',
-        style: theme.textTheme.bodyMedium?.copyWith(color: muted),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '今日摘要',
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: muted,
-            letterSpacing: 1.2,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          digest!.subject.isEmpty ? '最新一期' : digest!.subject,
-          style: theme.textTheme.titleMedium,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          digest!.summary?.trim().isNotEmpty == true
-              ? digest!.summary!
-              : '本期没有摘要。',
-          style: theme.textTheme.bodyMedium,
-        ),
-        const SizedBox(height: 10),
-        Text(
-          '${dateTimeLabel(digest!.sentAt ?? DateTime.now())} · ${digest!.itemCount} 条',
-          style: theme.textTheme.bodySmall?.copyWith(color: muted),
-        ),
       ],
     );
   }

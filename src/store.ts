@@ -4,8 +4,6 @@ import type { ItemType } from './config.js';
 import type { NormalizedItem } from './normalize.js';
 import type { Platform, Subscription, SubscriptionInput, SubscriptionSource } from './subscriptions.js';
 
-export type DigestStatus = 'running' | 'sent' | 'skipped' | 'failed';
-
 export interface StoredItem {
   id: string;
   canonicalUrl: string;
@@ -19,8 +17,6 @@ export interface StoredItem {
   contentText: string;
   publishedAt: string;
   firstSeenAt: string;
-  sentAt: string | null;
-  digestId: string | null;
 }
 
 export interface FeedState {
@@ -30,18 +26,6 @@ export interface FeedState {
   lastSuccessAt: string | null;
   lastError: string | null;
   itemCount: number;
-}
-
-export interface DigestRun {
-  id: string;
-  startedAt: string;
-  finishedAt: string | null;
-  status: DigestStatus;
-  itemCount: number;
-  subject: string | null;
-  summary: string | null;
-  itemsJson: string | null;
-  error: string | null;
 }
 
 interface ItemRow {
@@ -57,8 +41,6 @@ interface ItemRow {
   content_text: string;
   published_at: string;
   first_seen_at: string;
-  sent_at: string | null;
-  digest_id: string | null;
 }
 
 interface FeedRow {
@@ -82,18 +64,6 @@ interface SubscriptionRow {
   updated_at: string;
 }
 
-interface DigestRow {
-  id: string;
-  started_at: string;
-  finished_at: string | null;
-  status: string;
-  item_count: number;
-  subject: string | null;
-  summary: string | null;
-  items_json: string | null;
-  error: string | null;
-}
-
 function toItem(row: ItemRow): StoredItem {
   return {
     id: row.id,
@@ -108,8 +78,6 @@ function toItem(row: ItemRow): StoredItem {
     contentText: row.content_text,
     publishedAt: row.published_at,
     firstSeenAt: row.first_seen_at,
-    sentAt: row.sent_at,
-    digestId: row.digest_id,
   };
 }
 
@@ -138,20 +106,6 @@ function toSubscription(row: SubscriptionRow): Subscription {
   };
 }
 
-function toDigest(row: DigestRow): DigestRun {
-  return {
-    id: row.id,
-    startedAt: row.started_at,
-    finishedAt: row.finished_at,
-    status: row.status as DigestStatus,
-    itemCount: row.item_count,
-    subject: row.subject,
-    summary: row.summary,
-    itemsJson: row.items_json,
-    error: row.error,
-  };
-}
-
 export class Store {
   constructor(private readonly db: DatabaseSync) {}
 
@@ -159,7 +113,7 @@ export class Store {
     this.db.close();
   }
 
-  upsertItem(item: NormalizedItem, seenAt: string, options: { baseline?: boolean } = {}): 'inserted' | 'updated' {
+  upsertItem(item: NormalizedItem, seenAt: string): 'inserted' | 'updated' {
     const existing = this.db.prepare('SELECT id FROM items WHERE canonical_url = ?').get(item.canonicalUrl) as
       | { id: string }
       | undefined;
@@ -170,7 +124,7 @@ export class Store {
           `UPDATE items SET
              title = ?, excerpt = ?, content_text = ?, published_at = ?,
              source_key = ?, source_name = ?, author = ?, url = ?, type = ?
-           WHERE canonical_url = ? AND sent_at IS NULL`,
+           WHERE canonical_url = ?`,
         )
         .run(
           item.title,
@@ -191,8 +145,8 @@ export class Store {
       .prepare(
         `INSERT INTO items (
            id, canonical_url, type, source_key, source_name, author, title, url,
-           excerpt, content_text, published_at, first_seen_at, sent_at, digest_id
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           excerpt, content_text, published_at, first_seen_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         item.id,
@@ -207,59 +161,13 @@ export class Store {
         item.contentText,
         item.publishedAt,
         seenAt,
-        options.baseline ? 'baseline' : null,
-        options.baseline ? 'baseline' : null,
       );
     return 'inserted';
   }
 
-  pendingItems(limit: number): StoredItem[] {
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM items
-         WHERE sent_at IS NULL
-         ORDER BY COALESCE(published_at, first_seen_at) DESC, first_seen_at DESC
-         LIMIT ?`,
-      )
-      .all(limit) as unknown as ItemRow[];
-    return rows.map(toItem);
-  }
-
-  countPending(): number {
-    const row = this.db.prepare('SELECT COUNT(*) AS count FROM items WHERE sent_at IS NULL').get() as
-      | { count: number }
-      | undefined;
+  countItems(): number {
+    const row = this.db.prepare('SELECT COUNT(*) AS count FROM items').get() as { count: number } | undefined;
     return row?.count ?? 0;
-  }
-
-  markBaseline(cutoffIso: string): number {
-    const result = this.db
-      .prepare(
-        `UPDATE items SET sent_at = 'baseline', digest_id = 'baseline'
-         WHERE sent_at IS NULL AND COALESCE(published_at, first_seen_at) < ?`,
-      )
-      .run(cutoffIso);
-    return Number(result.changes);
-  }
-
-  markSent(ids: string[], digestId: string, sentAt: string): number {
-    if (ids.length === 0) return 0;
-    const statement = this.db.prepare(
-      'UPDATE items SET sent_at = ?, digest_id = ? WHERE id = ? AND sent_at IS NULL',
-    );
-    this.db.exec('BEGIN');
-    try {
-      let changed = 0;
-      for (const id of ids) {
-        const result = statement.run(sentAt, digestId, id);
-        changed += Number(result.changes);
-      }
-      this.db.exec('COMMIT');
-      return changed;
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
   }
 
   searchItems(query: string, limit: number): StoredItem[] {
@@ -296,72 +204,6 @@ export class Store {
           )
           .all(limit) as unknown as ItemRow[]);
     return rows.map(toItem);
-  }
-
-  createDigestRun(): string {
-    const id = randomUUID();
-    this.db
-      .prepare('INSERT INTO digest_runs (id, started_at, status) VALUES (?, ?, ?)')
-      .run(id, new Date().toISOString(), 'running');
-    return id;
-  }
-
-  finishDigestRun(
-    id: string,
-    status: Exclude<DigestStatus, 'running'>,
-    fields: {
-      itemCount?: number;
-      subject?: string | null;
-      summary?: string | null;
-      itemsJson?: string | null;
-      error?: string | null;
-    } = {},
-  ): void {
-    this.db
-      .prepare(
-        `UPDATE digest_runs SET finished_at = ?, status = ?, item_count = ?,
-           subject = ?, summary = ?, items_json = ?, error = ? WHERE id = ?`,
-      )
-      .run(
-        new Date().toISOString(),
-        status,
-        fields.itemCount ?? 0,
-        fields.subject ?? null,
-        fields.summary ?? null,
-        fields.itemsJson ?? null,
-        fields.error ?? null,
-        id,
-      );
-  }
-
-  latestDigest(): DigestRun | null {
-    const row = this.db
-      .prepare("SELECT * FROM digest_runs WHERE status = 'sent' ORDER BY finished_at DESC LIMIT 1")
-      .get() as DigestRow | undefined;
-    return row ? toDigest(row) : null;
-  }
-
-  lastDigestRun(): DigestRun | null {
-    const row = this.db
-      .prepare('SELECT * FROM digest_runs ORDER BY started_at DESC LIMIT 1')
-      .get() as DigestRow | undefined;
-    return row ? toDigest(row) : null;
-  }
-
-  lastSuccessfulDigestAt(): string | null {
-    const row = this.db
-      .prepare("SELECT finished_at FROM digest_runs WHERE status = 'sent' ORDER BY finished_at DESC LIMIT 1")
-      .get() as { finished_at: string | null } | undefined;
-    return row?.finished_at ?? null;
-  }
-
-  cleanupStaleRuns(): number {
-    const result = this.db
-      .prepare(
-        "UPDATE digest_runs SET status = 'failed', finished_at = ?, error = 'process restarted while running' WHERE status = 'running'",
-      )
-      .run(new Date().toISOString());
-    return Number(result.changes);
   }
 
   recordFeedSuccess(feedKey: string, url: string, itemCount: number, at: string): void {

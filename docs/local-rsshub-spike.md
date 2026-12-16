@@ -125,7 +125,7 @@
    - 不把任何 Cookie/密钥打进代码或提交到仓库（本 worktree 的 `config/rsshub.env` 已被 `.gitignore` 忽略）。
 3. **网络与重试策略**：强制直连（不继承系统代理除非用户显式设置）；每路由独立失败隔离；对 403/-352/-412/-799 做退避和“需要更新 Cookie”的错误归类；保留 Chrome UA、Referer/Origin、`dm_img_*`，WBI 密钥按响应缓存；B站文章逐条抓取加小延迟。
 4. **后台调度与增量游标**：Android 用 WorkManager、iOS 用 BGTaskScheduler 注册每小时/合理间隔任务；本地数据库保存去重键、每路由 last offset/pn/时间水位；每次抓取尽量补拉第一页并处理分页；处理离线/失败补抓。注意 iOS 后台限制，必要时提示用户打开 App 时刷新。
-5. **业务接入**：抓取服务实现与后端相同的 feed 入库结构；如果邮件日报仍在后端，App 需要把新条目同步到后端（或客户端自己生成摘要/邮件）；标签、过滤（includeTypes）和 LLM 摘要逻辑应共享/保持一致。
+5. **业务接入**：抓取服务实现与后端相同的 feed 入库结构；邮件日报/LLM 摘要已从后端移除，App 本地模式直接保存并浏览条目；标签、过滤（includeTypes）逻辑与后端保持兼容。
 6. **平台开关与测试**：Web 端禁用直连抓取路径；给 `ZhihuClient`（x-zse-96 已知向量）、`BilibiliClient`（WBI 签名/解析）、RSS parser 写单元测试和页面 fixture 测试；保留本 spike CLI 作为回归对比工具（`--json-out`，不输出 Cookie）。
 
 ## 7. 遗留问题与下一步建议

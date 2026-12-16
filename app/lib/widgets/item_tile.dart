@@ -41,11 +41,6 @@ class ItemTile extends StatelessWidget {
                   ),
                 ] else
                   const Spacer(),
-                if (item.pending)
-                  Text(
-                    '待推送 · ',
-                    style: theme.textTheme.labelSmall?.copyWith(color: muted),
-                  ),
                 Text(
                   relativeTime(item.displayTime),
                   style: theme.textTheme.labelSmall?.copyWith(color: muted),

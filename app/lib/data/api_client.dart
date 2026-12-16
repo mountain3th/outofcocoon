@@ -111,14 +111,6 @@ class ReadHubApi {
         .toList(growable: false);
   }
 
-  Future<void> triggerDigest() async {
-    final response = await _send(
-      () => _client.post(_endpoint('/api/v1/digests/run'), headers: _headers),
-    );
-    if (response.statusCode == 202) return;
-    throw ApiException(_messageFor(response), statusCode: response.statusCode);
-  }
-
   Future<List<Subscription>> fetchSubscriptions() async {
     final response = await _send(
       () => _client.get(_endpoint('/api/v1/subscriptions'), headers: _headers),
