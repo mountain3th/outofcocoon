@@ -1,6 +1,8 @@
 // Dependency-free RSS 2.0 / Atom parser for the spike and for comparing
 // against RSSHub's XML output.
 
+import 'dart:convert';
+
 import 'local_http.dart';
 import 'local_models.dart';
 
@@ -212,6 +214,87 @@ ParsedFeed parseFeedXml(String xml) {
   );
 }
 
+Future<FetchResult?> _fetchSspaiFeed({
+  required DirectHttp http,
+  required String route,
+  required String url,
+  required String source,
+  required String userAgent,
+  required Map<String, dynamic> meta,
+}) async {
+  try {
+    final uri = Uri.parse(url);
+    if (!uri.host.endsWith('sspai.com')) return null;
+    if (uri.path != '/feed' && uri.path != '/feed/') return null;
+    final items = <FeedItem>[];
+    final seen = <String>{};
+    for (final offset in [0, 20, 40]) {
+      final apiUrl =
+          'https://sspai.com/api/v1/article/index/page/get?limit=20&offset=$offset';
+      final response = await http.get(
+        apiUrl,
+        headers: {
+          'User-Agent': userAgent,
+          'Accept': 'application/json, text/plain, */*',
+          'Referer': 'https://sspai.com/',
+        },
+      );
+      if (response.status != 200) break;
+      final decoded = jsonDecode(response.body);
+      final data = decoded is Map ? decoded['data'] : null;
+      if (data is! List || data.isEmpty) break;
+      for (final raw in data) {
+        if (raw is! Map) continue;
+        final id = raw['id']?.toString() ?? '';
+        final title = normalizeWhitespace(
+          decodeHtmlEntities(raw['title']?.toString() ?? ''),
+        );
+        if (id.isEmpty || title.isEmpty || !seen.add(id)) continue;
+        final authorRaw = raw['author'];
+        final author = authorRaw is Map
+            ? (authorRaw['nickname']?.toString() ?? '')
+            : '';
+        final released = raw['released_time'];
+        final publishedAt = released is num
+            ? DateTime.fromMillisecondsSinceEpoch(
+                (released * 1000).round(),
+                isUtc: true,
+              )
+            : null;
+        final summary = normalizeWhitespace(
+          decodeHtmlEntities(raw['summary']?.toString() ?? ''),
+        );
+        items.add(
+          FeedItem(
+            title: title,
+            link: 'https://sspai.com/post/$id',
+            author: author,
+            content: summary,
+            guid: 'sspai-$id',
+            publishedAt: publishedAt,
+          ),
+        );
+      }
+    }
+    if (items.isEmpty) return null;
+    meta['request'] = 'GET sspai article API (offset=0,20,40)';
+    meta['httpStatus'] = 200;
+    return FetchResult(
+      route: route,
+      source: source,
+      ok: true,
+      feedTitle: '少数派',
+      feedLink: 'https://sspai.com',
+      feedDescription: '少数派致力于更好地运用数字产品或科学方法',
+      httpStatus: 200,
+      items: items,
+      meta: meta,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
 Future<FetchResult> fetchRssFeed({
   required DirectHttp http,
   required String route,
@@ -225,14 +308,21 @@ Future<FetchResult> fetchRssFeed({
     'request': 'GET $url',
     'headers': 'User-Agent, Accept: application/rss+xml, application/xml, text/xml, */*',
   };
+  final sspai = await _fetchSspaiFeed(
+    http: http,
+    route: route,
+    url: url,
+    source: source,
+    userAgent: userAgent,
+    meta: meta,
+  );
+  if (sspai != null) return sspai;
   try {
-    final resp = await http.get(
-      url,
-      headers: {
-        'User-Agent': userAgent,
-        'Accept': 'application/rss+xml, application/xml, text/xml, */*',
-      },
-    );
+    final headers = {
+      'User-Agent': userAgent,
+      'Accept': 'application/rss+xml, application/xml, text/xml, */*',
+    };
+    final resp = await http.get(url, headers: headers);
     meta['httpStatus'] = resp.status;
     if (resp.status < 200 || resp.status >= 300) {
       return FetchResult(
@@ -260,7 +350,49 @@ Future<FetchResult> fetchRssFeed({
       );
     }
     final parsed = parseFeedXml(resp.body);
+    final items = <FeedItem>[];
+    final seen = <String>{};
+    void addItems(Iterable<FeedItem> incoming) {
+      for (final item in incoming) {
+        final key = item.guid.isNotEmpty
+            ? item.guid
+            : (item.link.isNotEmpty ? item.link : item.title);
+        if (key.isEmpty || seen.add(key)) items.add(item);
+      }
+    }
+
+    addItems(parsed.items);
+    var pages = 1;
+    final baseUri = Uri.tryParse(url);
+    final canPaginate =
+        baseUri != null && !baseUri.path.toLowerCase().endsWith('atom.xml');
+    if (canPaginate) {
+      for (var page = 2; page <= 3; page++) {
+        final nextUri = baseUri.replace(
+          queryParameters: {...baseUri.queryParameters, 'paged': '$page'},
+        );
+        if (nextUri.toString() == baseUri.toString()) break;
+        try {
+          final nextResp = await http.get(nextUri.toString(), headers: headers);
+          if (nextResp.status < 200 || nextResp.status >= 300) break;
+          if (!RegExp(
+            r'<(rss|feed|rdf:RDF)[\s>]',
+            caseSensitive: false,
+          ).hasMatch(nextResp.body)) {
+            break;
+          }
+          final nextParsed = parseFeedXml(nextResp.body);
+          final before = items.length;
+          addItems(nextParsed.items);
+          if (items.length == before) break;
+          pages++;
+        } catch (_) {
+          break;
+        }
+      }
+    }
     meta['xmlBytes'] = resp.body.length;
+    meta['pages'] = pages;
     return FetchResult(
       route: route,
       source: source,
@@ -269,7 +401,7 @@ Future<FetchResult> fetchRssFeed({
       feedLink: parsed.link,
       feedDescription: parsed.description,
       httpStatus: resp.status,
-      items: parsed.items,
+      items: items,
       meta: meta,
     );
   } catch (e) {

@@ -202,16 +202,12 @@ void main() {
     expect(find.text('随机漫游'), findsNothing);
     expect(find.text('换一批'), findsNothing);
     expect(find.text('混合'), findsNothing);
-
-    await tester.tap(find.byTooltip('筛选'));
-    await tester.pumpAndSettle();
-    expect(find.text('主题频道'), findsOneWidget);
-    expect(find.text('平台'), findsOneWidget);
-    expect(find.text('内容形态'), findsOneWidget);
+    // Platform quick-select chips live directly in the header, left side.
+    expect(find.widgetWithText(ChoiceChip, '全部平台'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, '知乎'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'B站'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(ChoiceChip, '知乎'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(find.text('知乎回答标题'), findsOneWidget);
     expect(find.text('知乎想法标题'), findsOneWidget);
@@ -219,6 +215,9 @@ void main() {
 
     await tester.tap(find.byTooltip('筛选'));
     await tester.pumpAndSettle();
+    expect(find.text('主题频道'), findsOneWidget);
+    expect(find.text('平台'), findsNothing);
+    expect(find.text('内容形态'), findsOneWidget);
     await tester.tap(find.widgetWithText(ChoiceChip, '回答'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('完成'));
@@ -284,11 +283,7 @@ void main() {
     expect(find.text('科技B站视频'), findsOneWidget);
     expect(find.text('财经知乎想法'), findsNothing);
 
-    await tester.tap(find.byTooltip('筛选'));
-    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'B站'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(find.text('科技B站视频'), findsOneWidget);
     expect(find.text('科技知乎文章'), findsNothing);
@@ -430,11 +425,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('筛选'));
-    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'B站'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(changes, [SubscriptionPlatform.bilibili]);
   });
@@ -470,11 +461,7 @@ void main() {
     );
     await tester.pumpWidget(build());
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('筛选'));
-    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'B站'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(filterState.platform, SubscriptionPlatform.bilibili);
     expect(find.text('B站'), findsOneWidget);
@@ -485,8 +472,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('B站'), findsOneWidget);
     expect(find.text('知乎条目'), findsNothing);
-    await tester.tap(find.byTooltip('筛选'));
-    await tester.pumpAndSettle();
     final bilibiliChip = tester.widget<ChoiceChip>(
       find.widgetWithText(ChoiceChip, 'B站'),
     );

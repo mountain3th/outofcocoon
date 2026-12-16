@@ -13,10 +13,9 @@ class FeedFilterState {
 }
 
 class _FeedFilters {
-  const _FeedFilters({this.channel, this.platform, this.type});
+  const _FeedFilters({this.channel, this.type});
 
   final String? channel;
-  final SubscriptionPlatform? platform;
   final ItemType? type;
 }
 
@@ -178,11 +177,24 @@ class _FeedMixViewState extends State<FeedMixView> {
     type: _type,
   );
 
-  List<String> get _activeFilterLabels => [
+  List<String> get _nonPlatformFilterLabels => [
     ?_channel,
-    if (_platform != null) _platform!.label,
     if (_type != null) _type!.label,
   ];
+
+  void _selectPlatformFilter(SubscriptionPlatform? platform) {
+    if (_platform == platform) return;
+    setState(() {
+      _platform = platform;
+      if (_type != null &&
+          !_typesFor(channel: _channel, platform: platform).contains(_type)) {
+        _type = null;
+      }
+      _resetPagination();
+      _syncFilterState();
+    });
+    widget.onPlatformFilterChanged?.call(_platform);
+  }
 
   Future<void> _openFilterSheet() async {
     final result = await showModalBottomSheet<_FeedFilters>(
@@ -191,23 +203,18 @@ class _FeedMixViewState extends State<FeedMixView> {
       showDragHandle: true,
       builder: (context) => _FilterSheet(
         items: widget.items,
+        activePlatform: _platform,
         initialChannel: _channel,
-        initialPlatform: _platform,
         initialType: _type,
       ),
     );
     if (!mounted || result == null) return;
-    final previousPlatform = _platform;
     setState(() {
       _channel = result.channel;
-      _platform = result.platform;
       _type = result.type;
       _resetPagination();
       _syncFilterState();
     });
-    if (_platform != previousPlatform) {
-      widget.onPlatformFilterChanged?.call(_platform);
-    }
   }
 
   String _dateHeaderLabel(DateTime time) {
@@ -229,10 +236,11 @@ class _FeedMixViewState extends State<FeedMixView> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final filteredItems = _filteredItems;
     final mainItems = filteredItems.take(_visibleCount).toList(growable: false);
     final hasMore = filteredItems.length > mainItems.length;
-    final activeLabels = _activeFilterLabels;
+    final activeLabels = _nonPlatformFilterLabels;
     final feedChildren = <Widget>[];
     String? lastDateKey;
     for (var index = 0; index < mainItems.length; index++) {
@@ -261,7 +269,6 @@ class _FeedMixViewState extends State<FeedMixView> {
       }
     }
     if (filteredItems.isNotEmpty) {
-      final theme = Theme.of(context);
       final muted = theme.colorScheme.onSurfaceVariant;
       feedChildren.add(
         Padding(
@@ -303,27 +310,61 @@ class _FeedMixViewState extends State<FeedMixView> {
       children: [
         Row(
           children: [
-            if (activeLabels.isNotEmpty)
-              Expanded(
-                child: Text(
-                  activeLabels.join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(right: 4),
+                child: Row(
+                  children: [
+                    _Chip(
+                      label: '全部平台',
+                      selected: _platform == null,
+                      accent: theme.colorScheme.primary,
+                      onSelected: () => _selectPlatformFilter(null),
+                    ),
+                    for (final platform in SubscriptionPlatform.values) ...[
+                      const SizedBox(width: 6),
+                      _Chip(
+                        label: platform.label,
+                        selected: _platform == platform,
+                        accent: ReadHubTheme.platformColor(platform.label),
+                        onSelected: () => _selectPlatformFilter(platform),
+                      ),
+                    ],
+                  ],
                 ),
-              )
-            else
-              const Spacer(),
+              ),
+            ),
+            const SizedBox(width: 4),
             Tooltip(
               message: '筛选',
               child: TextButton.icon(
                 onPressed: _openFilterSheet,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 icon: const Icon(Icons.tune_rounded, size: 18),
-                label: const Text('筛选'),
+                label: Text(
+                  activeLabels.isEmpty ? '筛选' : '筛选 (${activeLabels.length})',
+                ),
               ),
             ),
           ],
         ),
+        if (activeLabels.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              activeLabels.join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ),
         if (filteredItems.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 16),
@@ -379,14 +420,14 @@ class _DateHeader extends StatelessWidget {
 class _FilterSheet extends StatefulWidget {
   const _FilterSheet({
     required this.items,
+    required this.activePlatform,
     required this.initialChannel,
-    required this.initialPlatform,
     required this.initialType,
   });
 
   final List<ReadHubItem> items;
+  final SubscriptionPlatform? activePlatform;
   final String? initialChannel;
-  final SubscriptionPlatform? initialPlatform;
   final ItemType? initialType;
 
   @override
@@ -395,14 +436,12 @@ class _FilterSheet extends StatefulWidget {
 
 class _FilterSheetState extends State<_FilterSheet> {
   String? _channel;
-  SubscriptionPlatform? _platform;
   ItemType? _type;
 
   @override
   void initState() {
     super.initState();
     _channel = widget.initialChannel;
-    _platform = widget.initialPlatform;
     _type = widget.initialType;
   }
 
@@ -425,7 +464,10 @@ class _FilterSheetState extends State<_FilterSheet> {
     final types = <ItemType>{};
     for (final item in widget.items) {
       if (_channel != null && item.channel != _channel) continue;
-      if (_platform != null && platformForItem(item) != _platform) continue;
+      if (widget.activePlatform != null &&
+          platformForItem(item) != widget.activePlatform) {
+        continue;
+      }
       types.add(item.type);
     }
     return ItemType.values.where(types.contains).toList(growable: false);
@@ -438,13 +480,6 @@ class _FilterSheetState extends State<_FilterSheet> {
     });
   }
 
-  void _selectPlatform(SubscriptionPlatform? platform) {
-    setState(() {
-      _platform = platform;
-      if (!_types.contains(_type)) _type = null;
-    });
-  }
-
   void _selectType(ItemType? type) {
     setState(() => _type = type);
   }
@@ -452,7 +487,6 @@ class _FilterSheetState extends State<_FilterSheet> {
   void _reset() {
     setState(() {
       _channel = null;
-      _platform = null;
       _type = null;
     });
   }
@@ -500,35 +534,6 @@ class _FilterSheetState extends State<_FilterSheet> {
                     ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Text(
-                '平台',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1.1,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _Chip(
-                    label: '全部平台',
-                    selected: _platform == null,
-                    accent: theme.colorScheme.primary,
-                    onSelected: () => _selectPlatform(null),
-                  ),
-                  for (final platform in SubscriptionPlatform.values)
-                    _Chip(
-                      label: platform.label,
-                      selected: _platform == platform,
-                      accent: ReadHubTheme.platformColor(platform.label),
-                      onSelected: () => _selectPlatform(platform),
-                    ),
-                ],
-              ),
               if (types.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 Text(
@@ -566,13 +571,9 @@ class _FilterSheetState extends State<_FilterSheet> {
                   TextButton(onPressed: _reset, child: const Text('重置')),
                   const Spacer(),
                   FilledButton(
-                    onPressed: () => Navigator.of(context).pop(
-                      _FeedFilters(
-                        channel: _channel,
-                        platform: _platform,
-                        type: _type,
-                      ),
-                    ),
+                    onPressed: () =>
+                        Navigator.of(context)
+                            .pop(_FeedFilters(channel: _channel, type: _type)),
                     child: const Text('完成'),
                   ),
                 ],

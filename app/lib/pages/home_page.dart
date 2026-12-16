@@ -387,11 +387,6 @@ class _LocalHomeView extends StatelessWidget {
                       filterState: filterState,
                       scrollController: scrollController,
                     ),
-                    const SizedBox(height: 32),
-                    Text(
-                      '数据仅保存在本机',
-                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                    ),
                   ],
                 ],
               ),
