@@ -385,6 +385,7 @@ class _LocalHomeView extends StatelessWidget {
                       onBlockSource: onBlockSource,
                       onPlatformFilterChanged: onPlatformFilterChanged,
                       filterState: filterState,
+                      scrollController: scrollController,
                     ),
                     const SizedBox(height: 32),
                     Text(

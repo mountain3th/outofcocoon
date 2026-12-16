@@ -33,6 +33,8 @@ class FeedMixView extends StatefulWidget {
     this.onBlockSource,
     this.onPlatformFilterChanged,
     this.filterState,
+    this.scrollController,
+    this.pageSize = 20,
   });
 
   final List<ReadHubItem> items;
@@ -42,6 +44,8 @@ class FeedMixView extends StatefulWidget {
   final void Function(ReadHubItem item)? onBlockSource;
   final ValueChanged<SubscriptionPlatform?>? onPlatformFilterChanged;
   final FeedFilterState? filterState;
+  final ScrollController? scrollController;
+  final int pageSize;
 
   @override
   State<FeedMixView> createState() => _FeedMixViewState();
@@ -51,6 +55,9 @@ class _FeedMixViewState extends State<FeedMixView> {
   String? _channel;
   SubscriptionPlatform? _platform;
   ItemType? _type;
+  late int _visibleCount = widget.pageSize;
+  bool _loadingMore = false;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -61,6 +68,49 @@ class _FeedMixViewState extends State<FeedMixView> {
       _platform = state.platform;
       _type = state.type;
     }
+    widget.scrollController?.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    widget.scrollController?.removeListener(_onScroll);
+    super.dispose();
+  }
+
+  void _resetPagination() {
+    _loadGeneration++;
+    _visibleCount = widget.pageSize;
+    _loadingMore = false;
+  }
+
+  void _onScroll() {
+    if (!mounted || _loadingMore) return;
+    final controller = widget.scrollController;
+    if (controller == null || !controller.hasClients) return;
+    final position = controller.position;
+    if (position.maxScrollExtent <= 0) return;
+    if (position.pixels >= position.maxScrollExtent - 320) {
+      _loadMore();
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore) return;
+    final filtered = _filteredItems;
+    if (_visibleCount >= filtered.length) return;
+    final generation = _loadGeneration;
+    setState(() => _loadingMore = true);
+    // Yield a frame (and give the footer spinner time to be visible) before
+    // appending the next page, keeping scrolling smooth.
+    await Future<void>.delayed(const Duration(milliseconds: 220));
+    if (!mounted || generation != _loadGeneration) return;
+    setState(() {
+      _visibleCount = (_visibleCount + widget.pageSize).clamp(
+        0,
+        filtered.length,
+      );
+      _loadingMore = false;
+    });
   }
 
   void _syncFilterState() {
@@ -74,11 +124,21 @@ class _FeedMixViewState extends State<FeedMixView> {
   @override
   void didUpdateWidget(covariant FeedMixView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollController != widget.scrollController) {
+      oldWidget.scrollController?.removeListener(_onScroll);
+      widget.scrollController?.addListener(_onScroll);
+    }
     if (oldWidget.items != widget.items) {
+      var filtersChanged = false;
       if (_channel != null && !_availableChannels.contains(_channel)) {
         _channel = null;
+        filtersChanged = true;
       }
-      if (_type != null && !_availableTypes.contains(_type)) _type = null;
+      if (_type != null && !_availableTypes.contains(_type)) {
+        _type = null;
+        filtersChanged = true;
+      }
+      if (filtersChanged) _resetPagination();
       _syncFilterState();
     }
   }
@@ -142,6 +202,7 @@ class _FeedMixViewState extends State<FeedMixView> {
       _channel = result.channel;
       _platform = result.platform;
       _type = result.type;
+      _resetPagination();
       _syncFilterState();
     });
     if (_platform != previousPlatform) {
@@ -168,7 +229,9 @@ class _FeedMixViewState extends State<FeedMixView> {
 
   @override
   Widget build(BuildContext context) {
-    final mainItems = _filteredItems;
+    final filteredItems = _filteredItems;
+    final mainItems = filteredItems.take(_visibleCount).toList(growable: false);
+    final hasMore = filteredItems.length > mainItems.length;
     final activeLabels = _activeFilterLabels;
     final feedChildren = <Widget>[];
     String? lastDateKey;
@@ -193,9 +256,47 @@ class _FeedMixViewState extends State<FeedMixView> {
               : () => widget.onBlockSource!(item),
         ),
       );
-      if (index != mainItems.length - 1) {
+      if (index != mainItems.length - 1 || hasMore) {
         feedChildren.add(const Divider());
       }
+    }
+    if (filteredItems.isNotEmpty) {
+      final theme = Theme.of(context);
+      final muted = theme.colorScheme.onSurfaceVariant;
+      feedChildren.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 22),
+          child: Center(
+            child: _loadingMore
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '正在加载更多…',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: muted,
+                        ),
+                      ),
+                    ],
+                  )
+                : hasMore
+                ? Text(
+                    '继续下滑加载更多',
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  )
+                : Text(
+                    '已加载全部内容',
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  ),
+          ),
+        ),
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -223,7 +324,7 @@ class _FeedMixViewState extends State<FeedMixView> {
             ),
           ],
         ),
-        if (mainItems.isEmpty)
+        if (filteredItems.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 16),
             child: Text(

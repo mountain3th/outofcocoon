@@ -492,4 +492,62 @@ void main() {
     );
     expect(bilibiliChip.selected, isTrue);
   });
+
+  testWidgets('auto loads the next page near the bottom with a loader', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final items = [
+      for (var index = 0; index < 45; index++)
+        item(
+          id: 'page-$index',
+          title: '分页条目 $index',
+          url: 'https://example.com/feed/$index',
+          source: '测试源',
+          type: ItemType.article,
+          publishedAt: now.subtract(Duration(minutes: index)),
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            controller: controller,
+            child: FeedMixView(
+              items: items,
+              scrollController: controller,
+              onOpenItem: (_) async {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('分页条目 0'), findsOneWidget);
+    expect(find.text('分页条目 20'), findsNothing);
+    expect(find.text('继续下滑加载更多'), findsOneWidget);
+
+    controller.jumpTo(controller.position.maxScrollExtent);
+    await tester.pump();
+    expect(find.text('正在加载更多…'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    expect(find.text('分页条目 20'), findsOneWidget);
+    expect(find.text('正在加载更多…'), findsNothing);
+
+    controller.jumpTo(controller.position.maxScrollExtent);
+    await tester.pump();
+    expect(find.text('正在加载更多…'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    expect(find.text('分页条目 44'), findsOneWidget);
+    expect(find.text('已加载全部内容'), findsOneWidget);
+  });
 }
