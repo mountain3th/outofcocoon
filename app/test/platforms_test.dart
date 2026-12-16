@@ -11,6 +11,8 @@ import 'package:out_of_cocoon/core/text_match.dart';
 import 'package:out_of_cocoon/data/cookie_validator.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_bilibili.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_douban.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_feed_service.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_feed_store.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_http.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_item_mapper.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_models.dart';
@@ -715,5 +717,117 @@ void main() {
       'https://sns-img.xhscdn.com/1.jpg',
       'https://sns-img.xhscdn.com/2.jpg',
     ]);
+  });
+
+  test('resolves Weibo short domain URL without /n/ or scheme', () {
+    expect(
+      resolveLocalIdentifier(SubscriptionPlatform.weibo, 'www.weibo.com/人民日报'),
+      '人民日报',
+    );
+    expect(
+      resolveLocalIdentifier(
+        SubscriptionPlatform.weibo,
+        'https://weibo.com/人民日报',
+      ),
+      '人民日报',
+    );
+  });
+
+  test('WeiboClient resolves username through mobile search API', () async {
+    final client = WeiboClient(
+      http: DirectHttp(
+        client: MockClient((request) async {
+          expect(request.url.host, 'm.weibo.cn');
+          expect(request.url.path, '/api/container/getIndex');
+          expect(
+            request.url.queryParameters['containerid'],
+            '100103type=3&q=人民日报',
+          );
+          return http.Response(
+            jsonEncode({
+              'ok': 1,
+              'data': {
+                'cards': [
+                  {
+                    'user': {'id': 2803301701, 'screen_name': '人民日报'},
+                  },
+                ],
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      ),
+      cookie: 'SUB=abc; SUBP=def',
+    );
+    final match = await client.resolveUsername('人民日报');
+    expect(match?.uid, '2803301701');
+    expect(match?.name, '人民日报');
+  });
+
+  test('filtered local refresh only fetches the selected platform', () async {
+    final requested = <String>[];
+    final directHttp = DirectHttp(
+      client: MockClient((request) async {
+        requested.add('${request.url.host}${request.url.path}');
+        if (request.url.host == 'www.xiaoyuzhoufm.com') {
+          return http.Response(
+            '<html><script id="__NEXT_DATA__" type="application/json">${jsonEncode({
+              'props': {
+                'pageProps': {
+                  'podcast': {
+                    'title': '测试播客',
+                    'author': '主播',
+                    'episodes': [
+                      {'eid': 'ep1', 'title': '第一期', 'description': '简介', 'pubDate': '2026-12-15T09:03:44.985Z'},
+                    ],
+                  },
+                },
+              },
+            })}</script></html>',
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+    final service = LocalFeedService(
+      http: directHttp,
+      cookieReader: (_) async => null,
+    );
+    final current = LocalFeedSnapshot(
+      subscriptions: const [
+        Subscription(
+          id: 'xyz',
+          platform: SubscriptionPlatform.xiaoyuzhou,
+          name: '测试播客',
+          identifier: '5e4ee557418a84a0466737b7',
+          sources: ['episodes'],
+          includeTypes: [],
+          enabled: true,
+        ),
+        Subscription(
+          id: 'douban',
+          platform: SubscriptionPlatform.douban,
+          name: '豆友',
+          identifier: 'tester',
+          sources: ['statuses'],
+          includeTypes: [],
+          enabled: true,
+        ),
+      ],
+    );
+    final result = await service.refresh(
+      current: current,
+      platform: SubscriptionPlatform.xiaoyuzhou,
+    );
+    expect(result.items, hasLength(1));
+    expect(result.items.first.title, '第一期');
+    expect(requested, [
+      'www.xiaoyuzhoufm.com/podcast/5e4ee557418a84a0466737b7',
+    ]);
+    expect(result.subscriptions, hasLength(2));
   });
 }

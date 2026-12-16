@@ -497,12 +497,15 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
       if (_platform == SubscriptionPlatform.weibo) {
         identifier = resolveLocalIdentifier(_platform, identifier);
         if (!isWeiboUid(identifier)) {
-          if (!mounted) return;
-          final resolved = await Navigator.of(context).push<WeiboUserMatch>(
-            MaterialPageRoute<WeiboUserMatch>(
-              builder: (_) => WeiboResolvePage(query: identifier),
-            ),
-          );
+          var resolved = await state.resolveWeiboUsername(identifier);
+          if (resolved == null || !isWeiboUid(resolved.uid)) {
+            if (!mounted) return;
+            resolved = await Navigator.of(context).push<WeiboUserMatch>(
+              MaterialPageRoute<WeiboUserMatch>(
+                builder: (_) => WeiboResolvePage(query: identifier),
+              ),
+            );
+          }
           if (!mounted) return;
           if (resolved == null) {
             setState(() {

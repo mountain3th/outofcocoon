@@ -397,4 +397,45 @@ void main() {
     expect(find.text('今天第二条'), findsOneWidget);
     expect(find.text('昨天第一条'), findsOneWidget);
   });
+
+  testWidgets('changing platform filter notifies parent refresh scope', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final changes = <SubscriptionPlatform?>[];
+    final items = [
+      item(
+        id: 'p1',
+        title: '知乎条目',
+        url: 'https://www.zhihu.com/p/1',
+        source: '作者A',
+        type: ItemType.article,
+        publishedAt: now,
+      ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: FeedMixView(
+              items: items,
+              onOpenItem: (_) async {},
+              onPlatformFilterChanged: changes.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('筛选'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'B站'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(changes, [SubscriptionPlatform.bilibili]);
+  });
 }

@@ -46,6 +46,7 @@ class LocalFeedService {
   Future<LocalFeedSnapshot> refresh({
     required LocalFeedSnapshot current,
     DateTime? now,
+    SubscriptionPlatform? platform,
   }) async {
     final syncTime = now ?? DateTime.now();
     final http = _injectedHttp ?? DirectHttp();
@@ -73,10 +74,17 @@ class LocalFeedService {
 
       final existingById = {for (final item in current.items) item.id: item};
       final fetched = <ReadHubItem>[];
-      final statuses = <LocalFeedStatus>[];
+      final statusMap = <String, LocalFeedStatus>{};
+      if (platform != null) {
+        final prefix = '${platform.value}:';
+        for (final feed in current.feeds) {
+          if (!feed.key.startsWith(prefix)) statusMap[feed.key] = feed;
+        }
+      }
 
       for (final subscription in current.subscriptions) {
         if (!subscription.enabled) continue;
+        if (platform != null && subscription.platform != platform) continue;
         for (final source in subscription.sources) {
           final key =
               '${subscription.platform.value}:${subscription.identifier}:$source';
@@ -112,24 +120,20 @@ class LocalFeedService {
               mapped.add(readHubItem);
             }
             fetched.addAll(mapped);
-            statuses.add(
-              LocalFeedStatus(
-                key: key,
-                name: name,
-                lastSuccessAt: syncTime,
-                lastError: null,
-                itemCount: mapped.length,
-              ),
+            statusMap[key] = LocalFeedStatus(
+              key: key,
+              name: name,
+              lastSuccessAt: syncTime,
+              lastError: null,
+              itemCount: mapped.length,
             );
           } catch (error) {
-            statuses.add(
-              LocalFeedStatus(
-                key: key,
-                name: name,
-                lastSuccessAt: null,
-                lastError: _friendlyError(error),
-                itemCount: 0,
-              ),
+            statusMap[key] = LocalFeedStatus(
+              key: key,
+              name: name,
+              lastSuccessAt: null,
+              lastError: _friendlyError(error),
+              itemCount: 0,
             );
           }
         }
@@ -156,7 +160,7 @@ class LocalFeedService {
       return LocalFeedSnapshot(
         subscriptions: current.subscriptions,
         items: capped,
-        feeds: statuses,
+        feeds: statusMap.values.toList(growable: false),
         lastSyncAt: syncTime,
       );
     } finally {

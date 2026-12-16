@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/profile_url.dart';
 import 'api_client.dart';
+import '../core/weibo_search.dart';
 import 'content_state_store.dart';
 import 'local_fetch/local_feed_service.dart';
 import 'local_fetch/local_subscription_name.dart';
@@ -160,13 +161,20 @@ class AppState extends ChangeNotifier {
     return _nameResolver.resolve(platform, identifier);
   }
 
-  Future<void> refreshLocal() async {
+  Future<WeiboUserMatch?> resolveWeiboUsername(String query) {
+    return _nameResolver.resolveWeiboUsername(query);
+  }
+
+  Future<void> refreshLocal({SubscriptionPlatform? platform}) async {
     if (_localRefreshing) return;
     _localRefreshing = true;
     _localError = null;
     notifyListeners();
     try {
-      final next = await _localService.refresh(current: _local);
+      final next = await _localService.refresh(
+        current: _local,
+        platform: platform,
+      );
       _local = next;
       await _localStore.save(next);
       _revision += 1;
@@ -211,6 +219,11 @@ class AppState extends ChangeNotifier {
     final trimmedName = name.trim();
     if (trimmedName.isEmpty) throw ArgumentError('显示名称不能为空。');
     final resolved = resolveLocalIdentifier(platform, identifier);
+    for (final existing in _local.subscriptions) {
+      if (existing.platform == platform && existing.identifier == resolved) {
+        return existing;
+      }
+    }
     final subscription = Subscription(
       id: 'local-${platform.value}-${DateTime.now().microsecondsSinceEpoch}',
       platform: platform,

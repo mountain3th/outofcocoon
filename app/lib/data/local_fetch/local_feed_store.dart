@@ -94,9 +94,15 @@ class LocalFeedStore {
         .where((subscription) => _legacyDefaultIds.contains(subscription.id))
         .toList(growable: false);
     final legacyNames = legacyRemoved.map((e) => e.name).toSet();
-    final subscriptions = parsedSubscriptions
+    final filteredSubscriptions = parsedSubscriptions
         .where((subscription) => !_legacyDefaultIds.contains(subscription.id))
         .toList(growable: false);
+    final seenSubscriptionKeys = <String>{};
+    final subscriptions = <Subscription>[];
+    for (final subscription in filteredSubscriptions) {
+      final key = '${subscription.platform.value}:${subscription.identifier}';
+      if (seenSubscriptionKeys.add(key)) subscriptions.add(subscription);
+    }
 
     var items = _decodeList(prefs.getString(_itemsKey))
         .map((raw) => ReadHubItem.fromJson(_asMap(raw)))

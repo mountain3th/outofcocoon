@@ -33,8 +33,7 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
   bool _finished = false;
   String? _message;
 
-  String get _profileUrl =>
-      'https://m.weibo.cn/n/${Uri.encodeComponent(widget.query)}';
+  String get _profileUrl => 'https://m.weibo.cn/';
 
   @override
   void initState() {

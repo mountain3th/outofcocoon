@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../core/cookie_utils.dart';
 import '../../core/profile_url.dart';
+import '../../core/weibo_search.dart';
 import 'local_http.dart';
 import 'local_models.dart';
 
@@ -168,6 +169,32 @@ class WeiboClient {
     }
     for (final value in node.values) {
       _collectMblogs(value, uid, seen, out);
+    }
+  }
+
+  Future<WeiboUserMatch?> resolveUsername(String query) async {
+    if (cookie.trim().isEmpty) return null;
+    try {
+      final container = '100103type=3&q=$query';
+      final url =
+          'https://m.weibo.cn/api/container/getIndex?containerid=${Uri.encodeQueryComponent(container)}';
+      final response = await http.get(
+        url,
+        headers: {
+          'User-Agent': weiboMobileUserAgent,
+          'Referer': 'https://m.weibo.cn/',
+          'Accept': 'application/json, text/plain, */*',
+          'X-Requested-With': 'XMLHttpRequest',
+          'MWeibo-Pwa': '1',
+          'Cookie': cookie,
+        },
+      );
+      if (response.status != 200) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) return null;
+      return findWeiboUserInPayload(decoded, query);
+    } catch (_) {
+      return null;
     }
   }
 

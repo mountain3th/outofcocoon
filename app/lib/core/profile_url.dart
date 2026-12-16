@@ -13,6 +13,17 @@ final _hex24 = RegExp(r'^[0-9a-fA-F]{24}$');
 final _xiaohongshuRedId = RegExp(r'^[A-Za-z0-9_.-]{1,30}$');
 final _weiboUsername = RegExp(r'^[A-Za-z0-9_\-\u4e00-\u9fff]{2,30}$');
 
+String _withScheme(String value) {
+  if (value.contains('://')) return value;
+  if (RegExp(
+    r'^(www\.|m\.)?(weibo\.com|weibo\.cn|xiaohongshu\.com|xiaoyuzhoufm\.com|douban\.com)/',
+    caseSensitive: false,
+  ).hasMatch(value)) {
+    return 'https://$value';
+  }
+  return value;
+}
+
 bool isXiaohongshuUserId(String value) => _hex24.hasMatch(value.trim());
 bool isWeiboUid(String value) => _digits.hasMatch(value.trim());
 
@@ -92,7 +103,7 @@ String? _doubanIdFromUrl(Uri uri, List<String> segments) {
 ProfileMatch? detectProfileUrl(String input) {
   final trimmed = input.trim();
   if (trimmed.isEmpty) return null;
-  final uri = Uri.tryParse(trimmed);
+  final uri = Uri.tryParse(_withScheme(trimmed));
   if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
     return null;
   }
@@ -170,7 +181,7 @@ String resolveLocalIdentifier(SubscriptionPlatform platform, String raw) {
     }
     return trimmed;
   }
-  final uri = Uri.tryParse(trimmed);
+  final uri = Uri.tryParse(_withScheme(trimmed));
   if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
     final host = uri.host.toLowerCase();
     final segments = uri.pathSegments

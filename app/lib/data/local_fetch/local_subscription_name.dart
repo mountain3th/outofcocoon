@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../core/cookie_utils.dart';
 import '../../core/profile_url.dart';
+import '../../core/weibo_search.dart';
 import '../local_cookie_store.dart';
 import '../models.dart';
 import 'local_douban.dart';
@@ -148,6 +149,23 @@ class LocalSubscriptionNameResolver {
       return name == null || name.isEmpty ? null : name;
     } catch (_) {
       return null;
+    }
+  }
+
+  Future<WeiboUserMatch?> resolveWeiboUsername(String query) async {
+    final cookie = await _readCookie(CookiePlatform.weibo) ?? '';
+    if (cookie.trim().isEmpty) return null;
+    final http = _injectedHttp ?? DirectHttp();
+    final ownsHttp = _injectedHttp == null;
+    try {
+      return await WeiboClient(
+        http: http,
+        cookie: cookie,
+      ).resolveUsername(query);
+    } catch (_) {
+      return null;
+    } finally {
+      if (ownsHttp) http.close();
     }
   }
 

@@ -414,4 +414,25 @@ void main() {
     await restored.clearReadHistory();
     expect(restored.readIds, isEmpty);
   });
+
+  test('adding the same local subscription twice is deduplicated', () async {
+    SharedPreferences.setMockInitialValues({});
+    final state = AppState();
+    await state.load();
+    final first = await state.addLocalSubscription(
+      platform: SubscriptionPlatform.xiaohongshu,
+      name: '测试',
+      identifier: '5ff0e6500000000001008400',
+      source: 'notes',
+    );
+    final second = await state.addLocalSubscription(
+      platform: SubscriptionPlatform.xiaohongshu,
+      name: '测试2',
+      identifier:
+          'https://www.xiaohongshu.com/user/profile/5ff0e6500000000001008400',
+      source: 'notes',
+    );
+    expect(second.id, first.id);
+    expect(state.local.subscriptions, hasLength(1));
+  });
 }

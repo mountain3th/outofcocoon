@@ -25,6 +25,7 @@ class _HomePageState extends State<HomePage> {
   bool _loading = true;
   int _requestId = 0;
   int _revision = -1;
+  SubscriptionPlatform? _selectedPlatform;
   final _scrollController = ScrollController();
   bool _showBackToTop = false;
 
@@ -150,9 +151,14 @@ class _HomePageState extends State<HomePage> {
     ).push(MaterialPageRoute<void>(builder: (_) => const SubscriptionsPage()));
   }
 
+  void _onPlatformFilterChanged(SubscriptionPlatform? platform) {
+    if (platform == _selectedPlatform) return;
+    setState(() => _selectedPlatform = platform);
+  }
+
   Future<void> _refreshLocal() async {
     final state = AppScope.of(context);
-    await state.refreshLocal();
+    await state.refreshLocal(platform: _selectedPlatform);
     if (!mounted) return;
     if (state.localError != null) {
       _toast('本地抓取失败：${state.localError}');
@@ -178,6 +184,7 @@ class _HomePageState extends State<HomePage> {
         onOpenItem: _openItem,
         onDismissItem: _dismissItem,
         onBlockSource: _blockSource,
+        onPlatformFilterChanged: _onPlatformFilterChanged,
       );
     }
     return Scaffold(
@@ -242,6 +249,7 @@ class _HomePageState extends State<HomePage> {
                         onOpenItem: _openItem,
                         onDismissItem: _dismissItem,
                         onBlockSource: _blockSource,
+                        onPlatformFilterChanged: _onPlatformFilterChanged,
                       ),
                     const SizedBox(height: 32),
                     Text(
@@ -433,6 +441,7 @@ class _LocalHomeView extends StatelessWidget {
     required this.onOpenItem,
     required this.onDismissItem,
     required this.onBlockSource,
+    required this.onPlatformFilterChanged,
   });
 
   final AppState state;
@@ -447,6 +456,7 @@ class _LocalHomeView extends StatelessWidget {
   final Future<void> Function(ReadHubItem item) onOpenItem;
   final void Function(ReadHubItem item) onDismissItem;
   final void Function(ReadHubItem item) onBlockSource;
+  final ValueChanged<SubscriptionPlatform?> onPlatformFilterChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -570,6 +580,7 @@ class _LocalHomeView extends StatelessWidget {
                       onOpenItem: onOpenItem,
                       onDismissItem: onDismissItem,
                       onBlockSource: onBlockSource,
+                      onPlatformFilterChanged: onPlatformFilterChanged,
                     ),
                     const SizedBox(height: 32),
                     Text(

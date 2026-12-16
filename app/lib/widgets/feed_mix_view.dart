@@ -25,6 +25,7 @@ class FeedMixView extends StatefulWidget {
     this.readIds = const {},
     this.onDismissItem,
     this.onBlockSource,
+    this.onPlatformFilterChanged,
   });
 
   final List<ReadHubItem> items;
@@ -32,6 +33,7 @@ class FeedMixView extends StatefulWidget {
   final Set<String> readIds;
   final void Function(ReadHubItem item)? onDismissItem;
   final void Function(ReadHubItem item)? onBlockSource;
+  final ValueChanged<SubscriptionPlatform?>? onPlatformFilterChanged;
 
   @override
   State<FeedMixView> createState() => _FeedMixViewState();
@@ -107,11 +109,15 @@ class _FeedMixViewState extends State<FeedMixView> {
       ),
     );
     if (!mounted || result == null) return;
+    final previousPlatform = _platform;
     setState(() {
       _channel = result.channel;
       _platform = result.platform;
       _type = result.type;
     });
+    if (_platform != previousPlatform) {
+      widget.onPlatformFilterChanged?.call(_platform);
+    }
   }
 
   String _dateHeaderLabel(DateTime time) {
