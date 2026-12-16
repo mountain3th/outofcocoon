@@ -548,6 +548,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pump();
     expect(find.text('分页条目 44'), findsOneWidget);
-    expect(find.text('已加载全部内容'), findsOneWidget);
+    expect(find.text('已加载全部内容 · 共 45 条'), findsOneWidget);
   });
 }

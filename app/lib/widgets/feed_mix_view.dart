@@ -291,7 +291,7 @@ class _FeedMixViewState extends State<FeedMixView> {
                     style: theme.textTheme.bodySmall?.copyWith(color: muted),
                   )
                 : Text(
-                    '已加载全部内容',
+                    '已加载全部内容 · 共 ${filteredItems.length} 条',
                     style: theme.textTheme.bodySmall?.copyWith(color: muted),
                   ),
           ),
