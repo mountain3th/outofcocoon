@@ -97,10 +97,7 @@ class _SearchPageState extends State<SearchPage> {
     final state = AppScope.of(context);
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
-    final visibleItems = rankFeedItems(
-      state.visibleItems(_items),
-      readIds: state.readIds,
-    );
+    final visibleItems = sortByFreshness(state.visibleItems(_items));
     return Scaffold(
       appBar: AppBar(title: const Text('搜索')),
       body: SafeArea(

@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../core/feed_mix.dart';
@@ -11,7 +9,7 @@ import 'item_tile.dart';
 /// 1. topic channel chips (primary classification)
 /// 2. platform chips (secondary filter)
 /// 3. content type chips
-/// plus source-round-robin mixed flow and a "换一批" random roam block.
+/// Main list is ordered by publish time (每日新鲜事, newest first).
 class FeedMixView extends StatefulWidget {
   const FeedMixView({
     super.key,
@@ -20,7 +18,6 @@ class FeedMixView extends StatefulWidget {
     this.readIds = const {},
     this.onDismissItem,
     this.onBlockSource,
-    this.now,
   });
 
   final List<ReadHubItem> items;
@@ -28,7 +25,6 @@ class FeedMixView extends StatefulWidget {
   final Set<String> readIds;
   final void Function(ReadHubItem item)? onDismissItem;
   final void Function(ReadHubItem item)? onBlockSource;
-  final DateTime? now;
 
   @override
   State<FeedMixView> createState() => _FeedMixViewState();
@@ -38,30 +34,16 @@ class _FeedMixViewState extends State<FeedMixView> {
   String? _channel;
   SubscriptionPlatform? _platform;
   ItemType? _type;
-  List<ReadHubItem> _roam = const [];
-  final _random = Random();
-
-  @override
-  void initState() {
-    super.initState();
-    _refreshRoam();
-  }
 
   @override
   void didUpdateWidget(covariant FeedMixView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final readChanged =
-        oldWidget.readIds.length != widget.readIds.length ||
-        !oldWidget.readIds.containsAll(widget.readIds);
-    if (oldWidget.items != widget.items || readChanged) {
+    if (oldWidget.items != widget.items) {
       final channels = _availableChannels;
       if (_channel != null && !channels.contains(_channel)) _channel = null;
       if (!_availableTypes.contains(_type)) _type = null;
-      _refreshRoam();
     }
   }
-
-  DateTime get _reference => widget.now ?? DateTime.now();
 
   List<String> get _availableChannels {
     final channels = <String>{};
@@ -83,8 +65,6 @@ class _FeedMixViewState extends State<FeedMixView> {
     channel: _channel,
     platform: _platform,
     type: _type,
-    readIds: widget.readIds,
-    now: _reference,
   );
 
   List<ItemType> get _availableTypes {
@@ -97,32 +77,10 @@ class _FeedMixViewState extends State<FeedMixView> {
     return ItemType.values.where(types.contains).toList(growable: false);
   }
 
-  void _refreshRoam() {
-    final all = applyFeedFilters(
-      widget.items,
-      channel: _channel,
-      platform: null,
-      type: _type,
-      readIds: widget.readIds,
-      now: _reference,
-    );
-    final count = all.length <= 1 ? 0 : min(3, all.length - 1);
-    _roam = count == 0
-        ? const []
-        : pickRoamItems(
-            all,
-            count: count,
-            random: _random,
-            readIds: widget.readIds,
-            now: _reference,
-          );
-  }
-
   void _selectChannel(String? channel) {
     setState(() {
       _channel = channel;
       if (!_availableTypes.contains(_type)) _type = null;
-      _refreshRoam();
     });
   }
 
@@ -130,19 +88,13 @@ class _FeedMixViewState extends State<FeedMixView> {
     setState(() {
       _platform = platform;
       if (!_availableTypes.contains(_type)) _type = null;
-      _refreshRoam();
     });
   }
 
   void _selectType(ItemType? type) {
     setState(() {
       _type = type;
-      _refreshRoam();
     });
-  }
-
-  void _shuffleRoam() {
-    setState(_refreshRoam);
   }
 
   @override
@@ -151,19 +103,7 @@ class _FeedMixViewState extends State<FeedMixView> {
     final muted = theme.colorScheme.onSurfaceVariant;
     final channels = _availableChannels;
     final types = _availableTypes;
-    final base = _filteredItems;
-    final mixed = _platform == null;
-    final roamKeys = mixed
-        ? _roam.map((item) => item.id.isNotEmpty ? item.id : item.url).toSet()
-        : const <String>{};
-    final mainItems = mixed
-        ? base
-              .where(
-                (item) =>
-                    !roamKeys.contains(item.id.isNotEmpty ? item.id : item.url),
-              )
-              .toList(growable: false)
-        : base;
+    final mainItems = _filteredItems;
 
     final titleParts = <String>[
       if (_channel != null) _channel! else '全部频道',
@@ -171,7 +111,7 @@ class _FeedMixViewState extends State<FeedMixView> {
       if (_type != null) _type!.label,
     ];
     final title = _channel == null && _platform == null && _type == null
-        ? '今日混合'
+        ? '每日新鲜事'
         : titleParts.join(' · ');
 
     return Column(
@@ -247,43 +187,7 @@ class _FeedMixViewState extends State<FeedMixView> {
             ),
           ),
         ],
-        if (mixed && _roam.isNotEmpty && mainItems.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Text('随机漫游', style: theme.textTheme.titleMedium),
-              const SizedBox(width: 8),
-              Text(
-                '换一批很久没看的内容',
-                style: theme.textTheme.bodySmall?.copyWith(color: muted),
-              ),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: _shuffleRoam,
-                icon: const Icon(Icons.casino_outlined, size: 16),
-                label: const Text('换一批'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 2),
-          for (var i = 0; i < _roam.length; i++) ...[
-            ItemTile(
-              item: _roam[i],
-              read: widget.readIds.contains(_roam[i].id),
-              onTap: () => widget.onOpenItem(_roam[i]),
-              onDismiss: widget.onDismissItem == null
-                  ? null
-                  : () => widget.onDismissItem!(_roam[i]),
-              onBlockSource: widget.onBlockSource == null
-                  ? null
-                  : () => widget.onBlockSource!(_roam[i]),
-            ),
-            if (i != _roam.length - 1) const Divider(),
-          ],
-          const SizedBox(height: 18),
-          const Divider(),
-        ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
         Row(
           children: [
             Flexible(
@@ -293,14 +197,6 @@ class _FeedMixViewState extends State<FeedMixView> {
                 style: theme.textTheme.titleMedium,
               ),
             ),
-            if (mixed && _type == null && mainItems.length > 1)
-              Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: Text(
-                  '来源轮转穿插',
-                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                ),
-              ),
             const Spacer(),
             Text(
               '${mainItems.length}',

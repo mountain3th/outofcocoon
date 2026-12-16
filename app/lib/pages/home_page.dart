@@ -6,6 +6,7 @@ import '../data/api_client.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
 import '../widgets/feed_mix_view.dart';
+import 'roam_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 import 'subscriptions_page.dart';
@@ -110,6 +111,15 @@ class _HomePageState extends State<HomePage> {
         .push(MaterialPageRoute<void>(builder: (_) => const SearchPage()));
   }
 
+  Future<void> _openRoam() async {
+    final state = AppScope.of(context);
+    final items = state.settings.isConfigured
+        ? state.visibleItems(_overview?.items ?? const [])
+        : state.visibleItems(state.local.items);
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => RoamPage(items: items)));
+  }
+
   Future<void> _openSubscriptions() async {
     await Navigator.of(
       context,
@@ -136,6 +146,7 @@ class _HomePageState extends State<HomePage> {
         onRefresh: _refreshLocal,
         onSearch: _openSearch,
         onSettings: _openSettings,
+        onRoam: _openRoam,
         onOpenSubscriptions: _openSubscriptions,
         onOpenItem: _openItem,
         onDismissItem: _dismissItem,
@@ -158,6 +169,7 @@ class _HomePageState extends State<HomePage> {
                     loading: _loading,
                     onRefresh: _load,
                     onSearch: _openSearch,
+                    onRoam: _openRoam,
                     onSettings: _openSettings,
                   ),
                   const SizedBox(height: 44),
@@ -223,12 +235,14 @@ class _TopBar extends StatelessWidget {
     required this.loading,
     required this.onRefresh,
     required this.onSearch,
+    required this.onRoam,
     required this.onSettings,
   });
 
   final bool loading;
   final Future<void> Function() onRefresh;
   final VoidCallback onSearch;
+  final VoidCallback onRoam;
   final VoidCallback onSettings;
 
   @override
@@ -258,6 +272,12 @@ class _TopBar extends StatelessWidget {
           ),
         ),
         const Spacer(),
+        IconButton(
+          tooltip: '随机漫游',
+          onPressed: onRoam,
+          color: theme.colorScheme.primary,
+          icon: const Icon(Icons.casino_outlined, size: 20),
+        ),
         IconButton(
           tooltip: '搜索',
           onPressed: onSearch,
@@ -386,6 +406,7 @@ class _LocalHomeView extends StatelessWidget {
     required this.onRefresh,
     required this.onSearch,
     required this.onSettings,
+    required this.onRoam,
     required this.onOpenSubscriptions,
     required this.onOpenItem,
     required this.onDismissItem,
@@ -396,6 +417,7 @@ class _LocalHomeView extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final VoidCallback onSearch;
   final VoidCallback onSettings;
+  final VoidCallback onRoam;
   final VoidCallback onOpenSubscriptions;
   final Future<void> Function(ReadHubItem item) onOpenItem;
   final void Function(ReadHubItem item) onDismissItem;
@@ -438,6 +460,7 @@ class _LocalHomeView extends StatelessWidget {
                     loading: refreshing,
                     onRefresh: onRefresh,
                     onSearch: onSearch,
+                    onRoam: onRoam,
                     onSettings: onSettings,
                   ),
                   const SizedBox(height: 36),

@@ -49,128 +49,76 @@ void main() {
     );
   });
 
-  test('mixed flow round-robins by source while keeping recency in group', () {
+  test('filters by channel, platform and type in fresh-news order', () {
     final items = [
       item(
         id: 'a1',
         title: 'A1',
         url: 'https://www.zhihu.com/p/1',
-        source: '作者A',
+        source: 'A',
         type: ItemType.article,
         publishedAt: now,
-      ),
-      item(
-        id: 'a2',
-        title: 'A2',
-        url: 'https://www.zhihu.com/p/2',
-        source: '作者A',
-        type: ItemType.article,
-        publishedAt: now.subtract(const Duration(hours: 1)),
-      ),
-      item(
-        id: 'a3',
-        title: 'A3',
-        url: 'https://www.zhihu.com/p/3',
-        source: '作者A',
-        type: ItemType.article,
-        publishedAt: now.subtract(const Duration(hours: 9)),
-      ),
+      ).copyWith(channel: '科技'),
       item(
         id: 'b1',
         title: 'B1',
         url: 'https://t.bilibili.com/1',
-        source: 'UP主B',
-        type: ItemType.dynamic,
-        publishedAt: now.subtract(const Duration(hours: 2)),
-      ),
+        source: 'B',
+        type: ItemType.video,
+        publishedAt: now.subtract(const Duration(hours: 1)),
+      ).copyWith(channel: '科技'),
       item(
-        id: 'b2',
-        title: 'B2',
-        url: 'https://t.bilibili.com/2',
-        source: 'UP主B',
-        type: ItemType.dynamic,
-        publishedAt: now.subtract(const Duration(hours: 3)),
-      ),
+        id: 'a2',
+        title: 'A2',
+        url: 'https://www.zhihu.com/p/2',
+        source: 'A',
+        type: ItemType.article,
+        publishedAt: now.subtract(const Duration(hours: 2)),
+      ).copyWith(channel: '财经'),
     ];
-    final mixed = mixItemsBySource(items);
-    expect(mixed.map((e) => e.id).toList(), ['a1', 'b1', 'a2', 'b2', 'a3']);
+    // Mixed feed is chronological (newest first), not round-robin / read-based.
+    expect(
+      applyFeedFilters(items).map((e) => e.id).toList(),
+      ['a1', 'b1', 'a2'],
+    );
+    expect(
+      applyFeedFilters(
+        items,
+        channel: '科技',
+      ).map((e) => e.id).toList(),
+      ['a1', 'b1'],
+    );
+    expect(
+      applyFeedFilters(
+        items,
+        channel: '科技',
+        platform: SubscriptionPlatform.bilibili,
+      ).single.id,
+      'b1',
+    );
+    expect(
+      applyFeedFilters(
+        items,
+        platform: SubscriptionPlatform.zhihu,
+        type: ItemType.article,
+      ).map((e) => e.id).toList(),
+      ['a1', 'a2'],
+    );
+    expect(applyFeedFilters(items, channel: '不存在'), isEmpty);
   });
 
-  test(
-    'filters by platform and type and preserves chronology per platform',
-    () {
-      final items = [
-        item(
-          id: 'z1',
-          title: 'Z1',
-          url: 'https://www.zhihu.com/p/1',
-          source: 'A',
-          type: ItemType.article,
-          publishedAt: now.subtract(const Duration(hours: 1)),
-        ),
-        item(
-          id: 'z2',
-          title: 'Z2',
-          url: 'https://www.zhihu.com/pin/2',
-          source: 'B',
-          type: ItemType.pin,
-          publishedAt: now,
-        ),
-        item(
-          id: 'b1',
-          title: 'B1',
-          url: 'https://t.bilibili.com/1',
-          source: 'C',
-          type: ItemType.dynamic,
-          publishedAt: now,
-        ),
-        item(
-          id: 'r1',
-          title: 'R1',
-          url: 'https://example.com/1',
-          source: 'D',
-          type: ItemType.other,
-          publishedAt: now,
-        ),
-      ];
-      expect(
-        applyFeedFilters(
-          items,
-          platform: SubscriptionPlatform.zhihu,
-        ).map((e) => e.id).toList(),
-        ['z2', 'z1'],
-      );
-      expect(
-        applyFeedFilters(
-          items,
-          platform: SubscriptionPlatform.zhihu,
-          type: ItemType.answer,
-        ),
-        isEmpty,
-      );
-      expect(
-        applyFeedFilters(
-          items,
-          platform: SubscriptionPlatform.zhihu,
-          type: ItemType.pin,
-        ).single.id,
-        'z2',
-      );
-    },
-  );
-
-  test('roam picks older items first then fills from recent', () {
-    final old1 = item(
-      id: 'old1',
-      title: '旧1',
+  test('roam picks older unread items first then fills from recent', () {
+    final oldUnread = item(
+      id: 'old-unread',
+      title: '旧未读',
       url: 'https://www.zhihu.com/p/11',
       source: 'A',
       type: ItemType.article,
       publishedAt: now.subtract(const Duration(days: 10)),
     );
-    final old2 = item(
-      id: 'old2',
-      title: '旧2',
+    final oldRead = item(
+      id: 'old-read',
+      title: '旧已读',
       url: 'https://www.zhihu.com/p/12',
       source: 'B',
       type: ItemType.article,
@@ -185,23 +133,27 @@ void main() {
       publishedAt: now.subtract(const Duration(hours: 1)),
     );
     final picked = pickRoamItems(
-      [old1, old2, recent],
-      count: 2,
+      [oldRead, recent, oldUnread],
+      count: 3,
       now: now,
       random: Random(1),
+      readIds: {'old-read'},
     );
-    expect(picked.map((e) => e.id).toSet(), {'old1', 'old2'});
-    final pickedWithFill = pickRoamItems(
-      [old1, recent],
-      count: 2,
-      now: now,
-      random: Random(1),
+    expect(picked.map((e) => e.id).toList(), [
+      'old-unread',
+      'old-read',
+      'new1',
+    ]);
+    expect(
+      pickRoamItems([oldRead, oldUnread], count: 2, now: now, random: Random(1))
+          .map((e) => e.id)
+          .toSet(),
+      {'old-read', 'old-unread'},
     );
-    expect(pickedWithFill.map((e) => e.id).toSet(), {'old1', 'new1'});
     expect(pickRoamItems(const [], now: now), isEmpty);
   });
 
-  testWidgets('feed mix view filters by platform and offers shuffle', (
+  testWidgets('home feed filters by platform/type and shows fresh-news title', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 1200);
@@ -244,66 +196,26 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('每日新鲜事'), findsOneWidget);
+    expect(find.text('随机漫游'), findsNothing);
+    expect(find.text('换一批'), findsNothing);
     expect(find.text('混合'), findsOneWidget);
-    expect(find.text('知乎'), findsOneWidget);
-    expect(find.text('B站'), findsOneWidget);
-    expect(find.text('RSS'), findsOneWidget);
-    expect(find.text('换一批'), findsOneWidget);
-    expect(find.text('随机漫游'), findsOneWidget);
 
-    await tester.tap(find.text('知乎'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ChoiceChip),
+        matching: find.text('知乎'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('知乎回答标题'), findsOneWidget);
     expect(find.text('知乎想法标题'), findsOneWidget);
     expect(find.text('B站视频标题'), findsNothing);
-    expect(find.text('随机漫游'), findsNothing);
 
     await tester.tap(find.widgetWithText(ChoiceChip, '回答'));
     await tester.pumpAndSettle();
     expect(find.text('知乎回答标题'), findsOneWidget);
     expect(find.text('知乎想法标题'), findsNothing);
-  });
-
-  test('filters by topic channel and combines with platform/type', () {
-    final items = [
-      item(
-        id: 'c1',
-        title: '科技1',
-        url: 'https://www.zhihu.com/p/21',
-        source: 'A',
-        type: ItemType.article,
-        publishedAt: now,
-      ).copyWith(channel: '科技'),
-      item(
-        id: 'c2',
-        title: '财经1',
-        url: 'https://www.zhihu.com/p/22',
-        source: 'B',
-        type: ItemType.article,
-        publishedAt: now,
-      ).copyWith(channel: '财经'),
-      item(
-        id: 'c3',
-        title: '科技B站',
-        url: 'https://www.bilibili.com/video/BV1abc',
-        source: 'C',
-        type: ItemType.video,
-        publishedAt: now,
-      ).copyWith(channel: '科技'),
-    ];
-    expect(applyFeedFilters(items, channel: '科技').map((e) => e.id).toList(), [
-      'c1',
-      'c3',
-    ]);
-    expect(
-      applyFeedFilters(
-        items,
-        channel: '科技',
-        platform: SubscriptionPlatform.zhihu,
-      ).single.id,
-      'c1',
-    );
-    expect(applyFeedFilters(items, channel: '不存在'), isEmpty);
   });
 
   testWidgets('topic channel is the primary filter, platform is secondary', (
@@ -350,17 +262,20 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('全部频道'), findsOneWidget);
+    expect(find.text('全部频道'), findsOneWidget);
     expect(
-      find.descendant(of: find.byType(ChoiceChip), matching: find.text('科技')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: find.byType(ChoiceChip), matching: find.text('混合')),
+      find.descendant(
+        of: find.byType(ChoiceChip),
+        matching: find.text('科技'),
+      ),
       findsOneWidget,
     );
 
     await tester.tap(
-      find.descendant(of: find.byType(ChoiceChip), matching: find.text('科技')),
+      find.descendant(
+        of: find.byType(ChoiceChip),
+        matching: find.text('科技'),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('科技知乎文章'), findsOneWidget);
@@ -368,91 +283,20 @@ void main() {
     expect(find.text('财经知乎想法'), findsNothing);
 
     await tester.tap(
-      find.descendant(of: find.byType(ChoiceChip), matching: find.text('B站')),
+      find.descendant(
+        of: find.byType(ChoiceChip),
+        matching: find.text('B站'),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('科技B站视频'), findsOneWidget);
     expect(find.text('科技知乎文章'), findsNothing);
-    expect(find.text('随机漫游'), findsNothing);
-  });
-
-  test('unread items rank before read items and decay with age', () {
-    final unreadOld = item(
-      id: 'unread-old',
-      title: '旧的未读',
-      url: 'https://www.zhihu.com/p/31',
-      source: 'A',
-      type: ItemType.article,
-      publishedAt: now.subtract(const Duration(days: 5)),
-    );
-    final unreadNew = item(
-      id: 'unread-new',
-      title: '新的未读',
-      url: 'https://www.zhihu.com/p/32',
-      source: 'B',
-      type: ItemType.article,
-      publishedAt: now.subtract(const Duration(hours: 1)),
-    );
-    final readNew = item(
-      id: 'read-new',
-      title: '新的已读',
-      url: 'https://www.zhihu.com/p/33',
-      source: 'C',
-      type: ItemType.article,
-      publishedAt: now,
-    );
-    final ranked = rankFeedItems(
-      [readNew, unreadOld, unreadNew],
-      readIds: {'read-new'},
-      now: now,
-    );
-    expect(ranked.map((e) => e.id).toList(), [
-      'unread-new',
-      'unread-old',
-      'read-new',
-    ]);
-    expect(
-      feedRankScore(unreadNew, now: now),
-      greaterThan(feedRankScore(unreadOld, now: now)),
-    );
-    expect(
-      feedRankScore(unreadOld, readIds: {'unread-old'}, now: now),
-      lessThan(feedRankScore(unreadNew, now: now)),
-    );
-  });
-
-  test('roam prefers unread old items over read old items', () {
-    final oldUnread = item(
-      id: 'u-old',
-      title: '旧未读',
-      url: 'https://www.zhihu.com/p/41',
-      source: 'A',
-      type: ItemType.article,
-      publishedAt: now.subtract(const Duration(days: 10)),
-    );
-    final oldRead = item(
-      id: 'r-old',
-      title: '旧已读',
-      url: 'https://www.zhihu.com/p/42',
-      source: 'B',
-      type: ItemType.article,
-      publishedAt: now.subtract(const Duration(days: 11)),
-    );
-    final picked = pickRoamItems(
-      [oldRead, oldUnread],
-      count: 2,
-      now: now,
-      random: Random(2),
-      readIds: {'r-old'},
-    );
-    expect(picked.first.id, 'u-old');
-    expect(picked.map((e) => e.id).toSet(), {'u-old', 'r-old'});
   });
 
   testWidgets('item menu supports not interested and blocking source', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.physicalSize = const Size(390, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -482,7 +326,6 @@ void main() {
           body: SingleChildScrollView(
             child: FeedMixView(
               items: items,
-              now: now,
               onOpenItem: (_) async {},
               onDismissItem: (item) => dismissed.add(item.id),
               onBlockSource: (item) => blocked.add(item.source),
