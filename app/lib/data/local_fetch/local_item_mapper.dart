@@ -237,7 +237,7 @@ ReadHubItem? mapScrapedItem(
   final type = detectLocalType(uri);
   final rawAuthor = normalizeWhitespace(item.author);
   final author = rawAuthor.isEmpty ? sourceName : rawAuthor;
-  final plain = cleanContentText(normalizeWhitespace(stripHtml(item.content)));
+  final plain = cleanContentText(htmlToPlainText(item.content));
   final rawTitle = normalizeWhitespace(stripHtml(item.title)).isEmpty
       ? plain
       : item.title;

@@ -1252,9 +1252,7 @@ fetchBilibiliOpusDetails(String url, {DirectHttp? http}) async {
     final rawTitle = extractor._extractOpusTitle(resp.body);
     final rawContent = extractor._extractOpusContent(resp.body);
     final title = rawTitle == null ? null : normalizeWhitespace(rawTitle);
-    final content = rawContent == null
-        ? null
-        : normalizeWhitespace(stripHtml(rawContent));
+    final content = rawContent == null ? null : htmlToPlainText(rawContent);
     final images = extractor._extractOpusImages(resp.body);
     return (
       title: title == null || title.isEmpty ? null : title,

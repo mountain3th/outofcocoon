@@ -140,3 +140,44 @@ String snippet(String input, [int max = 240]) {
   final s = normalizeWhitespace(input);
   return s.length <= max ? s : '${s.substring(0, max)}…';
 }
+
+/// Converts HTML into readable plain text while keeping paragraph/line breaks
+/// from block tags and <br>. Entity decoding is handled here too.
+String htmlToPlainText(String html) {
+  if (html.isEmpty) return '';
+  var text = html
+      .replaceAll(
+        RegExp(
+          r'<(script|style)\b[^>]*>.*?</\1>',
+          caseSensitive: false,
+          dotAll: true,
+        ),
+        ' ',
+      )
+      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+      .replaceAll(
+        RegExp(
+          r'</(p|div|li|h[1-6]|tr|blockquote|section|article)>',
+          caseSensitive: false,
+        ),
+        '\n\n',
+      )
+      .replaceAll(RegExp(r'<[^>]+>', dotAll: true), ' ');
+  text = decodeHtmlEntities(text);
+  text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  final lines = text.split('\n').map((line) {
+    return line.replaceAll(RegExp(r'[ \t]+'), ' ').trim();
+  }).toList();
+  final out = <String>[];
+  var blank = 0;
+  for (final line in lines) {
+    if (line.isEmpty) {
+      blank++;
+      if (blank <= 1 && out.isNotEmpty) out.add('');
+    } else {
+      blank = 0;
+      out.add(line);
+    }
+  }
+  return out.join('\n').trim();
+}

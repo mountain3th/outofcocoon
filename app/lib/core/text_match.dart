@@ -32,6 +32,47 @@ String cleanContentText(String text) {
     if (token.trim().isNotEmpty && _contentArtifacts.contains(token)) continue;
     kept.add(token);
   }
-  final out = kept.join().replaceAll(RegExp(r'[ \t]{2,}'), ' ').trim();
-  return out;
+  var out = kept.join();
+  out = out.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  final lines = out.split('\n').map((line) {
+    return line.replaceAll(RegExp(r'[ \t]{2,}'), ' ').trim();
+  }).toList();
+  final cleaned = <String>[];
+  var blank = 0;
+  for (final line in lines) {
+    if (line.isEmpty) {
+      blank++;
+      if (blank <= 1 && cleaned.isNotEmpty) cleaned.add('');
+    } else {
+      blank = 0;
+      cleaned.add(line);
+    }
+  }
+  return cleaned.join('\n').trim();
+}
+
+/// Preserves existing line breaks; for legacy single-line long content inserts
+/// readable paragraph breaks at sentence boundaries.
+String formatDetailBody(String text) {
+  final cleaned = cleanContentText(text);
+  if (cleaned.isEmpty) return '';
+  if (cleaned.contains('\n') || cleaned.length <= 60) return cleaned;
+  final sentences = RegExp(r'[^。！？!?]+[。！？!?]+[”’"）)]*|[^。！？!?]+$')
+      .allMatches(cleaned)
+      .map((m) => m.group(0)!.trim())
+      .where((s) => s.isNotEmpty)
+      .toList();
+  if (sentences.length <= 1) return cleaned;
+  final paragraphs = <String>[];
+  var current = '';
+  for (final sentence in sentences) {
+    if (current.isNotEmpty && current.length + sentence.length > 60) {
+      paragraphs.add(current);
+      current = sentence;
+    } else {
+      current += sentence;
+    }
+  }
+  if (current.isNotEmpty) paragraphs.add(current);
+  return paragraphs.join('\n\n');
 }

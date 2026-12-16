@@ -130,15 +130,17 @@ class WeiboClient {
       final id = mblog['id']?.toString() ?? '';
       final bid = mblog['bid']?.toString() ?? '';
       if (id.isEmpty || !seen.add(id)) return;
-      var text = stripHtml(mblog['text']?.toString() ?? '');
+      var text = htmlToPlainText(mblog['text']?.toString() ?? '');
       final retweeted = mblog['retweeted_status'];
       if (retweeted is Map) {
-        final retweetText = stripHtml(retweeted['text']?.toString() ?? '');
+        final retweetText = htmlToPlainText(
+          retweeted['text']?.toString() ?? '',
+        );
         if (retweetText.isNotEmpty) {
           text = text.isEmpty ? retweetText : '$text 转发自：$retweetText';
         }
       }
-      text = normalizeWhitespace(text);
+      text = text.trim();
       if (text.isEmpty) return;
       final author = user is Map ? (user['screen_name']?.toString() ?? '') : '';
       final linkId = bid.isNotEmpty && bid != id ? id : id;

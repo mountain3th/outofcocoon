@@ -167,9 +167,10 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
         : item.source.trim();
     final content = cleanContentText(_content ?? '');
     final excerpt = cleanContentText(item.excerpt ?? '');
-    final body = (_loadingContent && _suppressStaleBody)
+    final rawBody = (_loadingContent && _suppressStaleBody)
         ? ''
         : (content.isNotEmpty ? content : excerpt);
+    final body = formatDetailBody(rawBody);
     final title = cleanContentText(_title);
     final showTitle = title.isNotEmpty && !isDuplicateTitleAndBody(title, body);
     return Scaffold(

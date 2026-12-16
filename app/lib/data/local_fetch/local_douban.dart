@@ -125,9 +125,7 @@ class DoubanClient {
           final status = raw['status'];
           if (status is! Map) continue;
           final id = (status['id'] ?? '').toString();
-          final text = normalizeWhitespace(
-            stripHtml((status['text'] ?? '').toString()),
-          );
+          final text = htmlToPlainText((status['text'] ?? '').toString());
           final rawTitle = (status['title'] ?? '').toString().trim();
           if (id.isEmpty || (text.isEmpty && rawTitle.isEmpty)) continue;
           final link =

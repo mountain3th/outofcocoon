@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:out_of_cocoon/core/cookie_utils.dart';
 import 'package:out_of_cocoon/core/profile_url.dart';
+import 'package:out_of_cocoon/core/text_match.dart';
 import 'package:out_of_cocoon/data/cookie_validator.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_bilibili.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_douban.dart';
@@ -485,6 +486,31 @@ void main() {
       );
       expect(item.content, isNot(contains('视频地址')));
       expect(item.content, isNot(contains('<iframe')));
+    },
+  );
+
+  test(
+    'preserves paragraph line breaks and formats legacy single-line body',
+    () {
+      final mapped = mapScrapedItem(
+        FeedItem(
+          title: '多段内容',
+          link: 'https://www.zhihu.com/p/1',
+          author: '作者',
+          content: '<p>第一段内容。</p><p>第二段内容。<br>第三行内容。</p>',
+        ),
+        sourceName: '作者',
+        now: DateTime.utc(2026, 12, 16),
+      );
+      expect(mapped!.content, '第一段内容。\n\n第二段内容。\n第三行内容。');
+
+      final legacy =
+          '这是旧缓存里的一整行文字，没有换行。它其实包含很多句子。'
+          '第二句话继续说明问题，应该被分成新的段落。'
+          '第三句话补充更多细节，让阅读更舒服。'
+          '第四句话作为结尾，也应该单独成段。';
+      final formatted = formatDetailBody(legacy);
+      expect(formatted, contains('\n\n'));
     },
   );
 }
