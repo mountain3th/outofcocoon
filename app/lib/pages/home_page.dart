@@ -26,6 +26,7 @@ class _HomePageState extends State<HomePage> {
   int _requestId = 0;
   int _revision = -1;
   SubscriptionPlatform? _selectedPlatform;
+  final _feedFilterState = FeedFilterState();
   final _scrollController = ScrollController();
   bool _showBackToTop = false;
 
@@ -185,6 +186,7 @@ class _HomePageState extends State<HomePage> {
         onDismissItem: _dismissItem,
         onBlockSource: _blockSource,
         onPlatformFilterChanged: _onPlatformFilterChanged,
+        filterState: _feedFilterState,
       );
     }
     return Scaffold(
@@ -250,6 +252,7 @@ class _HomePageState extends State<HomePage> {
                         onDismissItem: _dismissItem,
                         onBlockSource: _blockSource,
                         onPlatformFilterChanged: _onPlatformFilterChanged,
+                        filterState: _feedFilterState,
                       ),
                     const SizedBox(height: 32),
                     Text(
@@ -442,6 +445,7 @@ class _LocalHomeView extends StatelessWidget {
     required this.onDismissItem,
     required this.onBlockSource,
     required this.onPlatformFilterChanged,
+    required this.filterState,
   });
 
   final AppState state;
@@ -457,6 +461,7 @@ class _LocalHomeView extends StatelessWidget {
   final void Function(ReadHubItem item) onDismissItem;
   final void Function(ReadHubItem item) onBlockSource;
   final ValueChanged<SubscriptionPlatform?> onPlatformFilterChanged;
+  final FeedFilterState filterState;
 
   @override
   Widget build(BuildContext context) {
@@ -581,6 +586,7 @@ class _LocalHomeView extends StatelessWidget {
                       onDismissItem: onDismissItem,
                       onBlockSource: onBlockSource,
                       onPlatformFilterChanged: onPlatformFilterChanged,
+                      filterState: filterState,
                     ),
                     const SizedBox(height: 32),
                     Text(

@@ -438,4 +438,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(changes, [SubscriptionPlatform.bilibili]);
   });
+
+  testWidgets('filter selection persists via FeedFilterState when rebuilt', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final filterState = FeedFilterState();
+    final items = [
+      item(
+        id: 'p1',
+        title: '知乎条目',
+        url: 'https://www.zhihu.com/p/1',
+        source: '作者A',
+        type: ItemType.article,
+        publishedAt: now,
+      ),
+    ];
+    Widget build() => MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: FeedMixView(
+            items: items,
+            filterState: filterState,
+            onOpenItem: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(build());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('筛选'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'B站'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(filterState.platform, SubscriptionPlatform.bilibili);
+    expect(find.text('B站'), findsOneWidget);
+
+    // Simulate parent rebuild / element recreation after refresh.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(build());
+    await tester.pumpAndSettle();
+    expect(find.text('B站'), findsOneWidget);
+    expect(find.text('知乎条目'), findsNothing);
+    await tester.tap(find.byTooltip('筛选'));
+    await tester.pumpAndSettle();
+    final bilibiliChip = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, 'B站'),
+    );
+    expect(bilibiliChip.selected, isTrue);
+  });
 }

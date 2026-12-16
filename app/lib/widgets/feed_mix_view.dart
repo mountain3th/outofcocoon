@@ -6,6 +6,12 @@ import '../core/theme.dart';
 import '../data/models.dart';
 import 'item_tile.dart';
 
+class FeedFilterState {
+  String? channel;
+  SubscriptionPlatform? platform;
+  ItemType? type;
+}
+
 class _FeedFilters {
   const _FeedFilters({this.channel, this.platform, this.type});
 
@@ -26,6 +32,7 @@ class FeedMixView extends StatefulWidget {
     this.onDismissItem,
     this.onBlockSource,
     this.onPlatformFilterChanged,
+    this.filterState,
   });
 
   final List<ReadHubItem> items;
@@ -34,6 +41,7 @@ class FeedMixView extends StatefulWidget {
   final void Function(ReadHubItem item)? onDismissItem;
   final void Function(ReadHubItem item)? onBlockSource;
   final ValueChanged<SubscriptionPlatform?>? onPlatformFilterChanged;
+  final FeedFilterState? filterState;
 
   @override
   State<FeedMixView> createState() => _FeedMixViewState();
@@ -45,6 +53,25 @@ class _FeedMixViewState extends State<FeedMixView> {
   ItemType? _type;
 
   @override
+  void initState() {
+    super.initState();
+    final state = widget.filterState;
+    if (state != null) {
+      _channel = state.channel;
+      _platform = state.platform;
+      _type = state.type;
+    }
+  }
+
+  void _syncFilterState() {
+    final state = widget.filterState;
+    if (state == null) return;
+    state.channel = _channel;
+    state.platform = _platform;
+    state.type = _type;
+  }
+
+  @override
   void didUpdateWidget(covariant FeedMixView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.items != widget.items) {
@@ -52,6 +79,7 @@ class _FeedMixViewState extends State<FeedMixView> {
         _channel = null;
       }
       if (_type != null && !_availableTypes.contains(_type)) _type = null;
+      _syncFilterState();
     }
   }
 
@@ -114,6 +142,7 @@ class _FeedMixViewState extends State<FeedMixView> {
       _channel = result.channel;
       _platform = result.platform;
       _type = result.type;
+      _syncFilterState();
     });
     if (_platform != previousPlatform) {
       widget.onPlatformFilterChanged?.call(_platform);

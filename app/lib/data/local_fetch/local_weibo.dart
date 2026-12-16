@@ -139,9 +139,47 @@ class WeiboClient {
         return;
       }
       final id = mblog['id']?.toString() ?? '';
-      final bid = mblog['bid']?.toString() ?? '';
       if (id.isEmpty || !seen.add(id)) return;
       var text = htmlToPlainText(mblog['text']?.toString() ?? '');
+      final images = <String>[];
+      final seenImages = <String>{};
+      void addImage(dynamic rawUrl) {
+        var url = rawUrl?.toString().trim() ?? '';
+        if (url.isEmpty || url.startsWith('data:')) return;
+        if (url.startsWith('//')) url = 'https:$url';
+        if (url.startsWith('http://')) {
+          url = 'https://${url.substring('http://'.length)}';
+        }
+        if (!url.startsWith('https://')) return;
+        if (seenImages.add(url)) images.add(url);
+      }
+
+      void collectPics(dynamic raw) {
+        if (raw is List) {
+          for (final pic in raw) {
+            if (pic is! Map) continue;
+            final large = pic['large'];
+            addImage(
+              large is Map
+                  ? (large['url'] ?? pic['url'])
+                  : (pic['url'] ?? large),
+            );
+          }
+        }
+      }
+
+      collectPics(mblog['pics']);
+      final pageInfo = mblog['page_info'];
+      if (pageInfo is Map) {
+        final pagePic = pageInfo['page_pic'];
+        if (pagePic is Map) {
+          addImage(pagePic['url']);
+        } else if (pagePic is String) {
+          addImage(pagePic);
+        } else if (pageInfo['page_pic_url'] != null) {
+          addImage(pageInfo['page_pic_url']);
+        }
+      }
       final retweeted = mblog['retweeted_status'];
       if (retweeted is Map) {
         final retweetText = htmlToPlainText(
@@ -150,17 +188,23 @@ class WeiboClient {
         if (retweetText.isNotEmpty) {
           text = text.isEmpty ? retweetText : '$text 转发自：$retweetText';
         }
+        collectPics(retweeted['pics']);
       }
       text = text.trim();
-      if (text.isEmpty) return;
+      if (text.isEmpty && images.isEmpty) return;
+      final fallbackTitle = images.isEmpty ? '[微博]' : '[图片]';
+      final displayText = text.isEmpty ? fallbackTitle : text;
       final author = user is Map ? (user['screen_name']?.toString() ?? '') : '';
-      final linkId = bid.isNotEmpty && bid != id ? id : id;
+      final imagesHtml = images.map((url) => '<img src="$url">').join();
+      final content = imagesHtml.isEmpty
+          ? displayText
+          : '$displayText$imagesHtml';
       out.add(
         FeedItem(
-          title: snippet(text, 120),
-          link: 'https://m.weibo.cn/detail/$linkId',
+          title: snippet(displayText, 120),
+          link: 'https://m.weibo.cn/detail/$id',
           author: author,
-          content: text,
+          content: content,
           guid: id,
           publishedAt: parseWeiboTime(mblog['created_at']?.toString()),
         ),
@@ -192,7 +236,7 @@ class WeiboClient {
       if (response.status != 200) return null;
       final decoded = jsonDecode(response.body);
       if (decoded is! Map) return null;
-      return findWeiboUserInPayload(decoded, query);
+      return findWeiboUserInPayload(decoded, query, exactOnly: true);
     } catch (_) {
       return null;
     }

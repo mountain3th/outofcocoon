@@ -23,32 +23,35 @@ String? extractWeiboUidFromUrl(String url) {
 WeiboUserMatch? findWeiboUserFromCards(List<dynamic> cards, String query) {
   final target = query.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
   if (target.isEmpty) return null;
-  WeiboUserMatch? onlyCandidate;
   for (final raw in cards) {
     if (raw is! Map) continue;
     final uid = raw['id']?.toString().trim() ?? '';
     if (uid.isEmpty || !RegExp(r'^\d{5,}$').hasMatch(uid)) continue;
-    final name = raw['name']?.toString().trim() ?? '';
-    final text = raw['text']?.toString() ?? '';
-    final href = raw['href']?.toString() ?? '';
-    final normalizedName = name.replaceFirst(RegExp(r'^@'), '').toLowerCase();
-    final normalizedText = text.toLowerCase();
-    if (normalizedName == target || normalizedText.contains(target)) {
-      return WeiboUserMatch(uid: uid, name: name.isEmpty ? null : name);
+    final name = (raw['name']?.toString() ?? '')
+        .trim()
+        .replaceFirst(RegExp(r'^@'), '')
+        .toLowerCase();
+    final text = (raw['text']?.toString() ?? '').toLowerCase();
+    final href = (raw['href']?.toString() ?? '').toLowerCase();
+    if (name.isNotEmpty) {
+      if (name == target) {
+        return WeiboUserMatch(uid: uid, name: raw['name']?.toString().trim());
+      }
+      continue;
     }
-    onlyCandidate ??= WeiboUserMatch(
-      uid: uid,
-      name: name.isEmpty ? null : name,
-    );
-    if (href.contains(target)) {
-      return onlyCandidate;
+    if (text.contains(target) || href.contains(target)) {
+      return WeiboUserMatch(uid: uid);
     }
   }
   return null;
 }
 
 /// Finds a user by screen name in a Weibo mobile search API JSON payload.
-WeiboUserMatch? findWeiboUserInPayload(dynamic payload, String query) {
+WeiboUserMatch? findWeiboUserInPayload(
+  dynamic payload,
+  String query, {
+  bool exactOnly = false,
+}) {
   final target = query.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
   if (target.isEmpty) return null;
   WeiboUserMatch? containsMatch;
@@ -79,7 +82,8 @@ WeiboUserMatch? findWeiboUserInPayload(dynamic payload, String query) {
         containsMatch = match;
         return true;
       }
-      if (containsMatch == null &&
+      if (!exactOnly &&
+          containsMatch == null &&
           (normalized.contains(target) || target.contains(normalized))) {
         containsMatch = match;
       }

@@ -138,7 +138,14 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
         if (t && t.length >= 2) text = t;
         el = el.parentElement;
       }
-      cards.push({ id: id, href: href, text: text.slice(0, 500) });
+      var name = '';
+      var lines = text.split('\n').map(function(x) { return x.trim(); }).filter(function(x) { return x.length > 0; });
+      for (var j = 0; j < lines.length; j++) {
+        var line = lines[j].replace(/^@/, '');
+        if (line.indexOf('粉丝') >= 0 || line.indexOf('关注') >= 0 || line.indexOf('微博') >= 0) continue;
+        if (line.length <= 30) { name = line; break; }
+      }
+      cards.push({ id: id, href: href, text: text.slice(0, 500), name: name });
     }
     return JSON.stringify({
       url: window.location.href,
@@ -169,7 +176,11 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
               lookup['body'] is String) {
             try {
               final payload = jsonDecode(lookup['body'] as String);
-              match = findWeiboUserInPayload(payload, widget.query);
+              match = findWeiboUserInPayload(
+                payload,
+                widget.query,
+                exactOnly: true,
+              );
             } catch (_) {}
           }
         }

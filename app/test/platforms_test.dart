@@ -766,6 +766,78 @@ void main() {
     expect(match?.name, '人民日报');
   });
 
+  test('Weibo username resolution rejects partial name matches', () async {
+    final client = WeiboClient(
+      http: DirectHttp(
+        client: MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'ok': 1,
+              'data': {
+                'cards': [
+                  {
+                    'user': {'id': 123456789, 'screen_name': '人民日报海外版'},
+                  },
+                ],
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      ),
+      cookie: 'SUB=abc; SUBP=def',
+    );
+    expect(await client.resolveUsername('人民日报'), isNull);
+  });
+
+  test('Weibo client keeps recent image-only posts with pictures', () async {
+    final client = WeiboClient(
+      http: DirectHttp(
+        client: MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'ok': 1,
+              'data': {
+                'cards': [
+                  {
+                    'mblog': {
+                      'id': '5002',
+                      'text': '',
+                      'created_at': 'Wed Dec 16 12:00:00 +0800 2026',
+                      'user': {'id': 2803301701, 'screen_name': '测试微博'},
+                      'pics': [
+                        {
+                          'url': 'http://wx1.sinaimg.cn/orj360/a.jpg',
+                          'large': {
+                            'url': 'https://wx1.sinaimg.cn/large/a.jpg',
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      ),
+      cookie: 'SUB=abc; SUBP=def',
+    );
+    final result = await client.fetchUserStatuses('2803301701');
+    expect(result.ok, isTrue);
+    expect(result.items, hasLength(1));
+    final mapped = mapScrapedItem(
+      result.items.single,
+      sourceName: '测试微博',
+      now: DateTime.utc(2026, 12, 16),
+    );
+    expect(mapped!.title, '[图片]');
+    expect(mapped.images, ['https://wx1.sinaimg.cn/large/a.jpg']);
+  });
+
   test('filtered local refresh only fetches the selected platform', () async {
     final requested = <String>[];
     final directHttp = DirectHttp(
