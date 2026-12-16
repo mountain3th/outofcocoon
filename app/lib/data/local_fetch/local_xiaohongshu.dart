@@ -467,6 +467,43 @@ const String _webViewStateJs = r'''
     }
     var page = unwrap(state.user.userPageData);
     if (!page || typeof page !== "object") return "";
+    function collectImages(root) {
+      var out = [];
+      var seen = {};
+      function add(u) {
+        if (!u) return;
+        u = String(u).trim();
+        if (u.indexOf("//") === 0) u = "https:" + u;
+        if (u.indexOf("http://") === 0) u = "https://" + u.substring(7);
+        if (u.indexOf("https://") !== 0) return;
+        if (!seen[u]) { seen[u] = 1; out.push(u); }
+      }
+      function addObj(v) {
+        v = unwrap(v);
+        if (!v) return;
+        if (typeof v === "string") { add(v); return; }
+        if (Array.isArray(v)) { for (var i = 0; i < v.length; i++) addObj(v[i]); return; }
+        if (typeof v !== "object") return;
+        var keys = ["urlDefault", "url_default", "url", "urlPre", "url_pre", "src"];
+        for (var i = 0; i < keys.length; i++) {
+          var val = v[keys[i]];
+          if (typeof val === "string" && val.length > 0) { add(val); return; }
+        }
+        if (typeof v.cover === "string" && v.cover.length > 0) { add(v.cover); return; }
+        var info = unwrap(v.infoList || v.info_list);
+        if (info) addObj(info);
+      }
+      addObj(root.imageList || root.image_list || root.images);
+      addObj(root.cover || root.image);
+      var video = unwrap(root.video);
+      if (video) addObj(video.image || video.cover || video.firstFrame);
+      return out;
+    }
+    function mergeUnique(a, b) {
+      var out = a.slice();
+      for (var i = 0; i < b.length; i++) { if (out.indexOf(b[i]) < 0) out.push(b[i]); }
+      return out;
+    }
     var notes = unwrap(state.user.notes);
     var cards = [];
     function walk(x, d) {
@@ -476,11 +513,13 @@ const String _webViewStateJs = r'''
       var card = unwrap(x.noteCard || x.note_card);
       if (card && typeof card === "object") {
         var cu = unwrap(card.user) || {};
+        var images = mergeUnique(collectImages(card), collectImages(x));
         cards.push({id: x.id || x.noteId || card.noteId || card.id || "", noteCard: {
           noteId: x.id || x.noteId || card.noteId || card.id || "",
           displayTitle: card.displayTitle || card.title || "",
           desc: card.desc || card.description || "",
           time: card.time || card.publishTime || null,
+          imageList: images,
           user: {nickname: cu.nickname || cu.nickName || cu.name || ""}
         }});
         return;
@@ -492,6 +531,7 @@ const String _webViewStateJs = r'''
           displayTitle: x.displayTitle || x.title || "",
           desc: x.desc || "",
           time: x.time || x.publishTime || null,
+          imageList: collectImages(x),
           user: {nickname: xu.nickname || xu.nickName || xu.name || ""}
         }});
         return;

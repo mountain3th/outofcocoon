@@ -699,4 +699,21 @@ void main() {
     expect(match?.name, '人民日报');
     expect(findWeiboUserInPayload(payload, '不存在'), isNull);
   });
+
+  test('Xiaohongshu imageList also accepts plain URL strings', () {
+    final mapped = mapScrapedItem(
+      FeedItem(
+        title: '带图笔记',
+        link: 'https://www.xiaohongshu.com/explore/note9',
+        author: '作者',
+        content: '正文<img src="https://sns-img.xhscdn.com/1.jpg"><img src="//sns-img.xhscdn.com/2.jpg">',
+      ),
+      sourceName: '作者',
+      now: DateTime.utc(2026, 12, 16),
+    );
+    expect(mapped!.images, [
+      'https://sns-img.xhscdn.com/1.jpg',
+      'https://sns-img.xhscdn.com/2.jpg',
+    ]);
+  });
 }

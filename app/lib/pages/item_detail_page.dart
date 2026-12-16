@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/cookie_utils.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../core/text_match.dart';
@@ -138,6 +139,29 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
     });
   }
 
+  Map<String, String> _imageHeaders(String url) {
+    final lower = url.toLowerCase();
+    if (lower.contains('xhscdn.com') || lower.contains('xiaohongshu.com')) {
+      return {
+        'Referer': 'https://www.xiaohongshu.com/',
+        'User-Agent': cookieScraperUserAgent,
+      };
+    }
+    if (lower.contains('hdslb.com') || lower.contains('bilibili.com')) {
+      return {
+        'Referer': 'https://www.bilibili.com/',
+        'User-Agent': cookieScraperUserAgent,
+      };
+    }
+    if (lower.contains('sinaimg.cn') || lower.contains('weibo.com')) {
+      return {
+        'Referer': 'https://weibo.com/',
+        'User-Agent': cookieScraperUserAgent,
+      };
+    }
+    return {'User-Agent': cookieScraperUserAgent};
+  }
+
   Future<void> _openOriginal() async {
     final uri = Uri.tryParse(widget.item.url);
     if (uri == null || !uri.hasScheme) {
@@ -270,9 +294,7 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                             image,
                             width: double.infinity,
                             fit: BoxFit.fitWidth,
-                            headers: const {
-                              'Referer': 'https://www.bilibili.com/',
-                            },
+                            headers: _imageHeaders(image),
                             loadingBuilder: (context, child, progress) {
                               if (progress == null) return child;
                               return Padding(
