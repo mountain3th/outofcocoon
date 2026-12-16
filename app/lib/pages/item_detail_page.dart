@@ -20,7 +20,9 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
   String? _content;
   late String _title;
   late List<String> _images;
+  String? _opusUrl;
   bool _loadingContent = false;
+  bool _suppressStaleBody = false;
 
   @override
   void initState() {
@@ -28,27 +30,48 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
     _content = widget.item.content;
     _title = widget.item.title;
     _images = List<String>.from(widget.item.images);
+    _opusUrl = _findOpusUrl();
     final missingContent = _content == null || _content!.trim().isEmpty;
     final missingImages = _images.isEmpty;
-    if ((missingContent || missingImages) && _isBilibiliOpus(widget.item.url)) {
+    final hasLegacyLinkText =
+        (_content?.contains('图文地址') ?? false) ||
+        (_content?.contains('专栏地址') ?? false) ||
+        (widget.item.excerpt?.contains('图文地址') ?? false) ||
+        (widget.item.excerpt?.contains('专栏地址') ?? false);
+    final needsBackfill = missingContent || missingImages || hasLegacyLinkText;
+    if (_opusUrl != null && needsBackfill) {
       _loadingContent = true;
+      _suppressStaleBody = hasLegacyLinkText;
       _loadBilibiliContent();
     }
   }
 
-  bool _isBilibiliOpus(String url) {
-    final uri = Uri.tryParse(url);
-    if (uri == null) return false;
-    final host = uri.host.toLowerCase();
-    return (host == 'bilibili.com' || host.endsWith('.bilibili.com')) &&
-        uri.path.startsWith('/opus/');
+  String? _findOpusUrl() {
+    final sources = [
+      widget.item.url,
+      widget.item.content ?? '',
+      widget.item.excerpt ?? '',
+    ];
+    for (final source in sources) {
+      final match = RegExp(
+        r'bilibili\.com/opus/(\d+)',
+        caseSensitive: false,
+      ).firstMatch(source);
+      if (match != null) {
+        return 'https://www.bilibili.com/opus/${match.group(1)}';
+      }
+    }
+    return null;
   }
 
   Future<void> _loadBilibiliContent() async {
-    final details = await fetchBilibiliOpusDetails(widget.item.url);
+    final url = _opusUrl;
+    if (url == null) return;
+    final details = await fetchBilibiliOpusDetails(url);
     if (!mounted) return;
     setState(() {
       _loadingContent = false;
+      _suppressStaleBody = false;
       if (details != null) {
         if (details.content != null && details.content!.isNotEmpty) {
           _content = details.content;
@@ -92,7 +115,9 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
         : item.source.trim();
     final content = _content?.trim() ?? '';
     final excerpt = item.excerpt?.trim() ?? '';
-    final body = content.isNotEmpty ? content : excerpt;
+    final body = (_loadingContent && _suppressStaleBody)
+        ? ''
+        : (content.isNotEmpty ? content : excerpt);
     final title = _title.trim();
     final showTitle = title.isNotEmpty && !isDuplicateTitleAndBody(title, body);
     return Scaffold(

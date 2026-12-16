@@ -343,4 +343,73 @@ void main() {
     ]);
     expect(mapped.content, '正文');
   });
+
+  test(
+    'bilibili dynamic DRAW fetches opus content instead of link text',
+    () async {
+      final client = BilibiliClient(
+        http: DirectHttp(
+          client: MockClient((request) async {
+            if (request.url.path.contains('/feed/space')) {
+              return http.Response(
+                jsonEncode({
+                  'code': 0,
+                  'data': {
+                    'items': [
+                      {
+                        'id_str': '999',
+                        'type': 'DYNAMIC_TYPE_DRAW',
+                        'modules': {
+                          'module_author': {'name': 'UP主', 'face': ''},
+                          'module_dynamic': {
+                            'desc': {'text': '动态文字'},
+                            'major': {
+                              'type': 'MAJOR_TYPE_DRAW',
+                              'opus': {
+                                'jump_url':
+                                    'https://www.bilibili.com/opus/12345',
+                              },
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                }),
+                200,
+                headers: {'content-type': 'application/json; charset=utf-8'},
+              );
+            }
+            if (request.url.path.contains('/opus/12345')) {
+              return http.Response(
+                '<html><body><div class="opus-module-title">图文标题</div>'
+                '<div class="opus-module-top__album"><img src="//i0.hdslb.com/bfs/new_dyn/pic.png"></div>'
+                '<div class="opus-module-content"><p>opus完整正文</p></div></body></html>',
+                200,
+                headers: {'content-type': 'text/html; charset=utf-8'},
+              );
+            }
+            return http.Response('not found', 404);
+          }),
+        ),
+        configuredCookies: const {},
+      );
+      final result = await client.fetchDynamic('1');
+      expect(result.ok, isTrue);
+      final item = result.items.single;
+      expect(item.content, contains('opus完整正文'));
+      expect(
+        item.content,
+        contains('https://i0.hdslb.com/bfs/new_dyn/pic.png'),
+      );
+      expect(item.content, isNot(contains('图文地址')));
+      final mapped = mapScrapedItem(
+        item,
+        sourceName: 'UP主',
+        now: DateTime.utc(2026, 12, 16),
+      );
+      expect(mapped!.content, contains('opus完整正文'));
+      expect(mapped.images, ['https://i0.hdslb.com/bfs/new_dyn/pic.png']);
+    },
+  );
 }

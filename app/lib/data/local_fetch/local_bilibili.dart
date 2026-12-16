@@ -682,6 +682,8 @@ class BilibiliClient {
     final data = _asMap(decoded['data']);
     final rawItems = _asList(data['items']);
     final items = <FeedItem>[];
+    final opusCache =
+        <String, ({String? title, String? content, List<String> images})?>{};
     var authorName = uid;
     var face = '';
     for (var i = 0; i < rawItems.length; i++) {
@@ -696,18 +698,60 @@ class BilibiliClient {
       final descText = _dynamicDescText(modules);
       final major = _asMap(_asMap(modules['module_dynamic'])['major']);
       final rawTitle = _dynamicTitle(major).trim();
-      final title = rawTitle.isNotEmpty ? rawTitle : descText;
+      var title = rawTitle.isNotEmpty ? rawTitle : descText;
       final idStr = item['id_str']?.toString() ?? item['id']?.toString() ?? '';
       final pubTs = _asInt(moduleAuthor['pub_ts']);
+      var content = _dynamicDescription(
+        modules,
+        dynamicType: item['type']?.toString(),
+      );
+      final opusMatch = RegExp(r'https?://(?:www\.)?bilibili\.com/opus/(\d+)')
+          .firstMatch(content);
+      if (opusMatch != null) {
+        final opusUrl = 'https://www.bilibili.com/opus/${opusMatch.group(1)}';
+        final details = opusCache.containsKey(opusUrl)
+            ? opusCache[opusUrl]
+            : await fetchBilibiliOpusDetails(opusUrl, http: http);
+        opusCache[opusUrl] = details;
+        if (details != null &&
+            ((details.content != null && details.content!.isNotEmpty) ||
+                details.images.isNotEmpty)) {
+          final cleaned = content
+              .replaceAll(
+                RegExp(
+                  r'(?:图文地址|专栏地址|地址)[：:]\s*<a[^>]*>[^<]*</a>',
+                  caseSensitive: false,
+                ),
+                '',
+              )
+              .replaceAll(
+                RegExp(
+                  r'<a[^>]*>https?://[^<]*/opus/[^<]*</a>',
+                  caseSensitive: false,
+                ),
+                '',
+              )
+              .trim();
+          final parts = <String>[
+            if (cleaned.isNotEmpty) cleaned,
+            if (details.content != null && details.content!.isNotEmpty)
+              details.content!,
+            for (final image in details.images) '<img src="$image">',
+          ];
+          content = parts.join('<br>');
+          if (title.trim().isEmpty &&
+              details.title != null &&
+              details.title!.isNotEmpty) {
+            title = details.title!;
+          }
+        }
+      }
       items.add(
         FeedItem(
           title: title,
           link: idStr.isEmpty ? '' : 'https://t.bilibili.com/$idStr',
           author: name,
-          content: _dynamicDescription(
-            modules,
-            dynamicType: item['type']?.toString(),
-          ),
+          content: content,
           publishedAt: pubTs == null
               ? null
               : DateTime.fromMillisecondsSinceEpoch(pubTs * 1000, isUtc: true),
