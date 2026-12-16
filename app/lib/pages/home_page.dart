@@ -22,6 +22,9 @@ class _HomePageState extends State<HomePage> {
   final _feedFilterState = FeedFilterState();
   final _scrollController = ScrollController();
   bool _showBackToTop = false;
+  bool _filterHeaderVisible = true;
+  double _lastScrollOffset = 0;
+  double _scrollDirectionDelta = 0;
 
   @override
   void initState() {
@@ -37,9 +40,37 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _onScroll() {
-    final show = _scrollController.hasClients && _scrollController.offset > 400;
-    if (show == _showBackToTop) return;
-    setState(() => _showBackToTop = show);
+    if (!_scrollController.hasClients) return;
+    final offset = _scrollController.offset;
+    final showBackToTop = offset > 400;
+    var nextHeaderVisible = _filterHeaderVisible;
+    final delta = offset - _lastScrollOffset;
+    _lastScrollOffset = offset;
+    if (offset <= 24) {
+      _scrollDirectionDelta = 0;
+      nextHeaderVisible = true;
+    } else if (delta != 0) {
+      if ((delta > 0 && _scrollDirectionDelta < 0) ||
+          (delta < 0 && _scrollDirectionDelta > 0)) {
+        _scrollDirectionDelta = 0;
+      }
+      _scrollDirectionDelta += delta;
+      if (_scrollDirectionDelta > 10) {
+        nextHeaderVisible = false;
+        _scrollDirectionDelta = 0;
+      } else if (_scrollDirectionDelta < -8) {
+        nextHeaderVisible = true;
+        _scrollDirectionDelta = 0;
+      }
+    }
+    if (showBackToTop == _showBackToTop &&
+        nextHeaderVisible == _filterHeaderVisible) {
+      return;
+    }
+    setState(() {
+      _showBackToTop = showBackToTop;
+      _filterHeaderVisible = nextHeaderVisible;
+    });
   }
 
   void _scrollToTop() {
@@ -119,6 +150,7 @@ class _HomePageState extends State<HomePage> {
       state: state,
       scrollController: _scrollController,
       showBackToTop: _showBackToTop,
+      headerVisible: _filterHeaderVisible,
       onBackToTop: _scrollToTop,
       onRefresh: _refreshLocal,
       onSearch: _openSearch,
@@ -233,6 +265,7 @@ class _LocalHomeView extends StatelessWidget {
     required this.state,
     required this.scrollController,
     required this.showBackToTop,
+    required this.headerVisible,
     required this.onBackToTop,
     required this.onRefresh,
     required this.onSearch,
@@ -250,6 +283,7 @@ class _LocalHomeView extends StatelessWidget {
   final AppState state;
   final ScrollController scrollController;
   final bool showBackToTop;
+  final bool headerVisible;
   final VoidCallback onBackToTop;
   final Future<void> Function() onRefresh;
   final VoidCallback onSearch;
@@ -281,17 +315,14 @@ class _LocalHomeView extends StatelessWidget {
           : null,
       body: SafeArea(
         bottom: false,
-        child: RefreshIndicator(
-          onRefresh: onRefresh,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
-              child: ListView(
-                controller: scrollController,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 56),
-                children: [
-                  _TopBar(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
+                  child: _TopBar(
                     loading: refreshing,
                     onRefresh: onRefresh,
                     onSearch: onSearch,
@@ -299,97 +330,125 @@ class _LocalHomeView extends StatelessWidget {
                     refreshTooltip: refreshTooltip,
                     onSettings: onSettings,
                   ),
-                  if (errors.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    for (final error in errors.take(3))
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text(
-                          error,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.error,
-                          ),
-                        ),
-                      ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: onSettings,
-                        child: const Text('检查抓取凭证'),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  if (refreshing && items.isEmpty)
-                    const _LoadingLine(loading: true)
-                  else if (items.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 32),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            allItems.isNotEmpty
-                                ? '当前条目被「不感兴趣」或「屏蔽来源」隐藏，可在 设置 → 内容偏好 恢复。'
-                                : local.subscriptions.isEmpty
-                                ? '还没有本地订阅。可在「设置 → 订阅」的推荐源里一键添加常用源，或手动添加自己的订阅；需要登录的平台请先在「抓取凭证」登录。'
-                                : '点击下方按钮开始抓取。知乎/B站需要先在设置里的「抓取凭证」完成登录；想法和 RSS 可以直接抓取。',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: muted,
+                ),
+                if (items.isNotEmpty)
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: headerVisible
+                        ? Padding(
+                            padding: const EdgeInsets.fromLTRB(24, 6, 24, 4),
+                            child: FeedFilterHeader(
+                              items: items,
+                              filters: filterState,
+                              onPlatformChanged: onPlatformFilterChanged,
                             ),
-                          ),
-                          const SizedBox(height: 20),
-                          if (local.subscriptions.isNotEmpty) ...[
-                            FilledButton(
-                              onPressed: () {
-                                onRefresh();
-                              },
-                              child: const Text('立即抓取'),
+                          )
+                        : const SizedBox(width: double.infinity),
+                  ),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: onRefresh,
+                    child: ListView(
+                      controller: scrollController,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(24, 4, 24, 56),
+                      children: [
+                        if (errors.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          for (final error in errors.take(3))
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Text(
+                                error,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.error,
+                                ),
+                              ),
                             ),
-                            const SizedBox(height: 6),
-                            TextButton(
-                              onPressed: onOpenSubscriptions,
-                              child: const Text('管理订阅'),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              onPressed: onSettings,
+                              child: const Text('检查抓取凭证'),
                             ),
-                          ] else ...[
-                            FilledButton(
-                              onPressed: onOpenSubscriptions,
-                              child: const Text('添加推荐源'),
-                            ),
-                            const SizedBox(height: 6),
-                            TextButton(
-                              onPressed: onOpenSubscriptions,
-                              child: const Text('管理订阅'),
-                            ),
-                          ],
-                          const SizedBox(height: 6),
-                          TextButton(
-                            onPressed: onSettings,
-                            child: const Text('抓取凭证设置'),
                           ),
                         ],
-                      ),
-                    )
-                  else ...[
-                    if (refreshing)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 12),
-                        child: LinearProgressIndicator(minHeight: 2),
-                      ),
-                    const SizedBox(height: 16),
-                    FeedMixView(
-                      items: items,
-                      readIds: state.readIds,
-                      onOpenItem: onOpenItem,
-                      onDismissItem: onDismissItem,
-                      onBlockSource: onBlockSource,
-                      onPlatformFilterChanged: onPlatformFilterChanged,
-                      filterState: filterState,
-                      scrollController: scrollController,
+                        if (refreshing && items.isEmpty)
+                          const _LoadingLine(loading: true)
+                        else if (items.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 32),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  allItems.isNotEmpty
+                                      ? '当前条目被「不感兴趣」或「屏蔽来源」隐藏，可在 设置 → 内容偏好 恢复。'
+                                      : local.subscriptions.isEmpty
+                                      ? '还没有本地订阅。可在「设置 → 订阅」的推荐源里一键添加常用源，或手动添加自己的订阅；需要登录的平台请先在「抓取凭证」登录。'
+                                      : '点击下方按钮开始抓取。知乎/B站需要先在设置里的「抓取凭证」完成登录；想法和 RSS 可以直接抓取。',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: muted,
+                                  ),
+                                ),
+                                const SizedBox(height: 20),
+                                if (local.subscriptions.isNotEmpty) ...[
+                                  FilledButton(
+                                    onPressed: () {
+                                      onRefresh();
+                                    },
+                                    child: const Text('立即抓取'),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  TextButton(
+                                    onPressed: onOpenSubscriptions,
+                                    child: const Text('管理订阅'),
+                                  ),
+                                ] else ...[
+                                  FilledButton(
+                                    onPressed: onOpenSubscriptions,
+                                    child: const Text('添加推荐源'),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  TextButton(
+                                    onPressed: onOpenSubscriptions,
+                                    child: const Text('管理订阅'),
+                                  ),
+                                ],
+                                const SizedBox(height: 6),
+                                TextButton(
+                                  onPressed: onSettings,
+                                  child: const Text('抓取凭证设置'),
+                                ),
+                              ],
+                            ),
+                          )
+                        else ...[
+                          if (refreshing)
+                            const Padding(
+                              padding: EdgeInsets.only(top: 4, bottom: 4),
+                              child: LinearProgressIndicator(minHeight: 2),
+                            ),
+                          const SizedBox(height: 4),
+                          FeedMixView(
+                            items: items,
+                            showHeader: false,
+                            readIds: state.readIds,
+                            onOpenItem: onOpenItem,
+                            onDismissItem: onDismissItem,
+                            onBlockSource: onBlockSource,
+                            onPlatformFilterChanged: onPlatformFilterChanged,
+                            filterState: filterState,
+                            scrollController: scrollController,
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ],
-              ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

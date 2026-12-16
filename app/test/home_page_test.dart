@@ -89,6 +89,21 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -1200));
     await tester.pumpAndSettle();
     expect(find.byTooltip('回到顶部'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('platform-filter-dropdown')),
+      findsNothing,
+    );
+
+    // Pull down a little: header is sticky and returns at the top of the
+    // viewport even though the first item is still far above.
+    await tester.drag(find.byType(ListView), const Offset(0, 160));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('platform-filter-dropdown')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('筛选'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('第 0 条')).dy, lessThan(0));
 
     await tester.tap(find.byTooltip('回到顶部'));
     await tester.pumpAndSettle();

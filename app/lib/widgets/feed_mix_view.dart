@@ -6,10 +6,26 @@ import '../core/theme.dart';
 import '../data/models.dart';
 import 'item_tile.dart';
 
-class FeedFilterState {
+class FeedFilterState extends ChangeNotifier {
   String? channel;
   SubscriptionPlatform? platform;
   ItemType? type;
+
+  void update({
+    String? channel,
+    SubscriptionPlatform? platform,
+    ItemType? type,
+  }) {
+    if (channel == this.channel &&
+        platform == this.platform &&
+        type == this.type) {
+      return;
+    }
+    this.channel = channel;
+    this.platform = platform;
+    this.type = type;
+    notifyListeners();
+  }
 }
 
 class _FeedFilters {
@@ -19,253 +35,67 @@ class _FeedFilters {
   final ItemType? type;
 }
 
-/// Shared home feed browser: filters live in a compact right-aligned sheet
-/// instead of taking three inline rows. Main list is ordered by publish time
-/// (每日新鲜事, newest first).
-class FeedMixView extends StatefulWidget {
-  const FeedMixView({
+List<ItemType> availableTypesFor(
+  List<ReadHubItem> items, {
+  String? channel,
+  SubscriptionPlatform? platform,
+}) {
+  final types = <ItemType>{};
+  for (final item in items) {
+    if (channel != null && item.channel != channel) continue;
+    if (platform != null && platformForItem(item) != platform) continue;
+    types.add(item.type);
+  }
+  return ItemType.values.where(types.contains).toList(growable: false);
+}
+
+/// Platform dropdown + filter button. Shared by the sticky home header and
+/// the standalone feed view.
+class FeedFilterHeader extends StatelessWidget {
+  const FeedFilterHeader({
     super.key,
     required this.items,
-    required this.onOpenItem,
-    this.readIds = const {},
-    this.onDismissItem,
-    this.onBlockSource,
-    this.onPlatformFilterChanged,
-    this.filterState,
-    this.scrollController,
-    this.pageSize = 20,
+    required this.filters,
+    this.onPlatformChanged,
   });
 
   final List<ReadHubItem> items;
-  final Future<void> Function(ReadHubItem item) onOpenItem;
-  final Set<String> readIds;
-  final void Function(ReadHubItem item)? onDismissItem;
-  final void Function(ReadHubItem item)? onBlockSource;
-  final ValueChanged<SubscriptionPlatform?>? onPlatformFilterChanged;
-  final FeedFilterState? filterState;
-  final ScrollController? scrollController;
-  final int pageSize;
+  final FeedFilterState filters;
+  final ValueChanged<SubscriptionPlatform?>? onPlatformChanged;
 
-  @override
-  State<FeedMixView> createState() => _FeedMixViewState();
-}
-
-class _FeedMixViewState extends State<FeedMixView> {
-  String? _channel;
-  SubscriptionPlatform? _platform;
-  ItemType? _type;
-  late int _visibleCount = widget.pageSize;
-  bool _loadingMore = false;
-  int _loadGeneration = 0;
-  bool _headerVisible = true;
-  double _lastScrollOffset = 0;
-  double _scrollDirectionDelta = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    final state = widget.filterState;
-    if (state != null) {
-      _channel = state.channel;
-      _platform = state.platform;
-      _type = state.type;
+  void _selectPlatform(SubscriptionPlatform? platform) {
+    if (filters.platform == platform) return;
+    var type = filters.type;
+    if (type != null &&
+        !availableTypesFor(
+          items,
+          channel: filters.channel,
+          platform: platform,
+        ).contains(type)) {
+      type = null;
     }
-    widget.scrollController?.addListener(_onScroll);
+    filters.update(channel: filters.channel, platform: platform, type: type);
+    onPlatformChanged?.call(platform);
   }
 
-  @override
-  void dispose() {
-    widget.scrollController?.removeListener(_onScroll);
-    super.dispose();
-  }
-
-  void _resetPagination() {
-    _loadGeneration++;
-    _visibleCount = widget.pageSize;
-    _loadingMore = false;
-  }
-
-  void _onScroll() {
-    if (!mounted) return;
-    final controller = widget.scrollController;
-    if (controller == null || !controller.hasClients) return;
-    final position = controller.position;
-    final offset = position.pixels;
-    var nextHeaderVisible = _headerVisible;
-    final delta = offset - _lastScrollOffset;
-    _lastScrollOffset = offset;
-    if (offset <= 24) {
-      _scrollDirectionDelta = 0;
-      nextHeaderVisible = true;
-    } else if (delta != 0) {
-      // Accumulate sub-pixel / slow drag movements so the header still
-      // responds consistently to slow pulls in either direction.
-      if ((delta > 0 && _scrollDirectionDelta < 0) ||
-          (delta < 0 && _scrollDirectionDelta > 0)) {
-        _scrollDirectionDelta = 0;
-      }
-      _scrollDirectionDelta += delta;
-      if (_scrollDirectionDelta > 10) {
-        nextHeaderVisible = false;
-        _scrollDirectionDelta = 0;
-      } else if (_scrollDirectionDelta < -8) {
-        nextHeaderVisible = true;
-        _scrollDirectionDelta = 0;
-      }
-    }
-    if (nextHeaderVisible != _headerVisible) {
-      setState(() => _headerVisible = nextHeaderVisible);
-    }
-    if (_loadingMore) return;
-    if (position.maxScrollExtent <= 0) return;
-    if (offset >= position.maxScrollExtent - 320) {
-      _loadMore();
-    }
-  }
-
-  Future<void> _loadMore() async {
-    if (_loadingMore) return;
-    final filtered = _filteredItems;
-    if (_visibleCount >= filtered.length) return;
-    final generation = _loadGeneration;
-    setState(() => _loadingMore = true);
-    // Yield a frame (and give the footer spinner time to be visible) before
-    // appending the next page, keeping scrolling smooth.
-    await Future<void>.delayed(const Duration(milliseconds: 220));
-    if (!mounted || generation != _loadGeneration) return;
-    setState(() {
-      _visibleCount = (_visibleCount + widget.pageSize).clamp(
-        0,
-        filtered.length,
-      );
-      _loadingMore = false;
-    });
-  }
-
-  void _syncFilterState() {
-    final state = widget.filterState;
-    if (state == null) return;
-    state.channel = _channel;
-    state.platform = _platform;
-    state.type = _type;
-  }
-
-  @override
-  void didUpdateWidget(covariant FeedMixView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.scrollController != widget.scrollController) {
-      oldWidget.scrollController?.removeListener(_onScroll);
-      widget.scrollController?.addListener(_onScroll);
-      if (widget.scrollController?.hasClients ?? false) {
-        _lastScrollOffset = widget.scrollController!.offset;
-      }
-    }
-    if (oldWidget.items != widget.items) {
-      var filtersChanged = false;
-      if (_channel != null && !_availableChannels.contains(_channel)) {
-        _channel = null;
-        filtersChanged = true;
-      }
-      if (_type != null && !_availableTypes.contains(_type)) {
-        _type = null;
-        filtersChanged = true;
-      }
-      if (filtersChanged) _resetPagination();
-      _syncFilterState();
-    }
-  }
-
-  List<String> get _availableChannels {
-    final channels = <String>{};
-    for (final item in widget.items) {
-      final channel = item.channel.trim();
-      channels.add(channel.isEmpty ? '未分类' : channel);
-    }
-    final list = channels.toList();
-    list.sort((a, b) {
-      if (a == '未分类') return 1;
-      if (b == '未分类') return -1;
-      return a.compareTo(b);
-    });
-    return list;
-  }
-
-  List<ItemType> _typesFor({String? channel, SubscriptionPlatform? platform}) {
-    final types = <ItemType>{};
-    for (final item in widget.items) {
-      if (channel != null && item.channel != channel) continue;
-      if (platform != null && platformForItem(item) != platform) continue;
-      types.add(item.type);
-    }
-    return ItemType.values.where(types.contains).toList(growable: false);
-  }
-
-  List<ItemType> get _availableTypes =>
-      _typesFor(channel: _channel, platform: _platform);
-
-  List<ReadHubItem> get _filteredItems => applyFeedFilters(
-    widget.items,
-    channel: _channel,
-    platform: _platform,
-    type: _type,
-  );
-
-  List<String> get _nonPlatformFilterLabels => [
-    ?_channel,
-    if (_type != null) _type!.label,
-  ];
-
-  void _selectPlatformFilter(SubscriptionPlatform? platform) {
-    if (_platform == platform) return;
-    setState(() {
-      _platform = platform;
-      if (_type != null &&
-          !_typesFor(channel: _channel, platform: platform).contains(_type)) {
-        _type = null;
-      }
-      _resetPagination();
-      _syncFilterState();
-    });
-    widget.onPlatformFilterChanged?.call(_platform);
-  }
-
-  Future<void> _openFilterSheet() async {
+  Future<void> _openFilterSheet(BuildContext context) async {
     final result = await showModalBottomSheet<_FeedFilters>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (context) => _FilterSheet(
-        items: widget.items,
-        activePlatform: _platform,
-        initialChannel: _channel,
-        initialType: _type,
+        items: items,
+        activePlatform: filters.platform,
+        initialChannel: filters.channel,
+        initialType: filters.type,
       ),
     );
-    if (!mounted || result == null) return;
-    setState(() {
-      _channel = result.channel;
-      _type = result.type;
-      _headerVisible = true;
-      _resetPagination();
-      _syncFilterState();
-    });
-  }
-
-  String _dateHeaderLabel(DateTime time) {
-    final now = DateTime.now();
-    final day = DateTime(time.year, time.month, time.day);
-    final today = DateTime(now.year, now.month, now.day);
-    final date = time.year == now.year
-        ? chineseDate(time)
-        : '${time.year}年${time.month}月${time.day}日';
-    if (day == today) return '$date · 今天';
-    if (day == today.subtract(const Duration(days: 1))) return '$date · 昨天';
-    return '$date · ${weekdayLabel(time)}';
-  }
-
-  String? _dateKey(DateTime? time) {
-    if (time == null) return null;
-    return '${time.year}-${time.month}-${time.day}';
+    if (result == null) return;
+    filters.update(
+      channel: result.channel,
+      platform: filters.platform,
+      type: result.type,
+    );
   }
 
   PopupMenuItem<String> _platformMenuItem(
@@ -310,11 +140,358 @@ class _FeedMixViewState extends State<FeedMixView> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: filters,
+      builder: (context, _) {
+        final theme = Theme.of(context);
+        final activeLabels = [
+          ?filters.channel,
+          if (filters.type != null) filters.type!.label,
+        ];
+        final selectedLabel = filters.platform?.label ?? '全部平台';
+        final selectedColor = filters.platform == null
+            ? theme.colorScheme.primary
+            : ReadHubTheme.platformColor(filters.platform!.label);
+        final platformItems = <PopupMenuEntry<String>>[
+          _platformMenuItem(
+            context,
+            value: 'all',
+            label: '全部平台',
+            selected: filters.platform == null,
+            dotColor: theme.colorScheme.primary,
+          ),
+          for (final platform in SubscriptionPlatform.values)
+            _platformMenuItem(
+              context,
+              value: platform.value,
+              label: platform.label,
+              selected: filters.platform == platform,
+              dotColor: ReadHubTheme.platformColor(platform.label),
+            ),
+        ];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                PopupMenuButton<String>(
+                  key: const ValueKey('platform-filter-dropdown'),
+                  tooltip: '选择平台',
+                  initialValue: filters.platform?.value ?? 'all',
+                  position: PopupMenuPosition.under,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  color: theme.colorScheme.surfaceContainerHigh,
+                  surfaceTintColor: Colors.transparent,
+                  constraints: const BoxConstraints(minWidth: 168),
+                  onSelected: (value) {
+                    if (value == 'all') {
+                      _selectPlatform(null);
+                    } else {
+                      _selectPlatform(
+                        SubscriptionPlatform.values.firstWhere(
+                          (platform) => platform.value == value,
+                        ),
+                      );
+                    }
+                  },
+                  itemBuilder: (context) => platformItems,
+                  child: Container(
+                    height: 34,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(17),
+                      border: Border.all(
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: 0.55,
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: selectedColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          selectedLabel,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.onSurface,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Icon(
+                          Icons.expand_more_rounded,
+                          size: 18,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                Tooltip(
+                  message: '筛选',
+                  child: TextButton.icon(
+                    onPressed: () => _openFilterSheet(context),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: const Icon(Icons.tune_rounded, size: 18),
+                    label: Text(
+                      activeLabels.isEmpty
+                          ? '筛选'
+                          : '筛选 (${activeLabels.length})',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (activeLabels.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  activeLabels.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Shared home feed browser: platform dropdown + filter sheet on top and a
+/// paginated chronological item list below.
+class FeedMixView extends StatefulWidget {
+  const FeedMixView({
+    super.key,
+    required this.items,
+    required this.onOpenItem,
+    this.readIds = const {},
+    this.onDismissItem,
+    this.onBlockSource,
+    this.onPlatformFilterChanged,
+    this.filterState,
+    this.scrollController,
+    this.pageSize = 20,
+    this.showHeader = true,
+  });
+
+  final List<ReadHubItem> items;
+  final Future<void> Function(ReadHubItem item) onOpenItem;
+  final Set<String> readIds;
+  final void Function(ReadHubItem item)? onDismissItem;
+  final void Function(ReadHubItem item)? onBlockSource;
+  final ValueChanged<SubscriptionPlatform?>? onPlatformFilterChanged;
+  final FeedFilterState? filterState;
+  final ScrollController? scrollController;
+  final int pageSize;
+  final bool showHeader;
+
+  @override
+  State<FeedMixView> createState() => _FeedMixViewState();
+}
+
+class _FeedMixViewState extends State<FeedMixView> {
+  late FeedFilterState _filters;
+  late int _visibleCount = widget.pageSize;
+  bool _loadingMore = false;
+  int _loadGeneration = 0;
+  bool _headerVisible = true;
+  double _lastScrollOffset = 0;
+  double _scrollDirectionDelta = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _filters = widget.filterState ?? FeedFilterState();
+    _filters.addListener(_onFiltersChanged);
+    widget.scrollController?.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _filters.removeListener(_onFiltersChanged);
+    widget.scrollController?.removeListener(_onScroll);
+    super.dispose();
+  }
+
+  void _resetPagination() {
+    _loadGeneration++;
+    _visibleCount = widget.pageSize;
+    _loadingMore = false;
+  }
+
+  void _onFiltersChanged() {
+    if (!mounted) return;
+    setState(_resetPagination);
+  }
+
+  void _onScroll() {
+    if (!mounted) return;
+    final controller = widget.scrollController;
+    if (controller == null || !controller.hasClients) return;
+    final position = controller.position;
+    final offset = position.pixels;
+    if (widget.showHeader) {
+      var nextHeaderVisible = _headerVisible;
+      final delta = offset - _lastScrollOffset;
+      _lastScrollOffset = offset;
+      if (offset <= 24) {
+        _scrollDirectionDelta = 0;
+        nextHeaderVisible = true;
+      } else if (delta != 0) {
+        if ((delta > 0 && _scrollDirectionDelta < 0) ||
+            (delta < 0 && _scrollDirectionDelta > 0)) {
+          _scrollDirectionDelta = 0;
+        }
+        _scrollDirectionDelta += delta;
+        if (_scrollDirectionDelta > 10) {
+          nextHeaderVisible = false;
+          _scrollDirectionDelta = 0;
+        } else if (_scrollDirectionDelta < -8) {
+          nextHeaderVisible = true;
+          _scrollDirectionDelta = 0;
+        }
+      }
+      if (nextHeaderVisible != _headerVisible) {
+        setState(() => _headerVisible = nextHeaderVisible);
+      }
+    }
+    if (_loadingMore) return;
+    if (position.maxScrollExtent <= 0) return;
+    if (offset >= position.maxScrollExtent - 320) {
+      _loadMore();
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore) return;
+    final filtered = _filteredItems;
+    if (_visibleCount >= filtered.length) return;
+    final generation = _loadGeneration;
+    setState(() => _loadingMore = true);
+    await Future<void>.delayed(const Duration(milliseconds: 220));
+    if (!mounted || generation != _loadGeneration) return;
+    setState(() {
+      _visibleCount = (_visibleCount + widget.pageSize).clamp(
+        0,
+        filtered.length,
+      );
+      _loadingMore = false;
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant FeedMixView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollController != widget.scrollController) {
+      oldWidget.scrollController?.removeListener(_onScroll);
+      widget.scrollController?.addListener(_onScroll);
+      if (widget.scrollController?.hasClients ?? false) {
+        _lastScrollOffset = widget.scrollController!.offset;
+      }
+    }
+    if (oldWidget.filterState != widget.filterState) {
+      _filters.removeListener(_onFiltersChanged);
+      _filters = widget.filterState ?? FeedFilterState();
+      _filters.addListener(_onFiltersChanged);
+      _resetPagination();
+    }
+    if (oldWidget.items != widget.items) {
+      var channel = _filters.channel;
+      var type = _filters.type;
+      var filtersChanged = false;
+      if (channel != null && !_availableChannels.contains(channel)) {
+        channel = null;
+        filtersChanged = true;
+      }
+      if (type != null &&
+          !_typesFor(
+            channel: channel,
+            platform: _filters.platform,
+          ).contains(type)) {
+        type = null;
+        filtersChanged = true;
+      }
+      if (filtersChanged) {
+        _filters.channel = channel;
+        _filters.type = type;
+        _resetPagination();
+      }
+    }
+  }
+
+  List<String> get _availableChannels {
+    final channels = <String>{};
+    for (final item in widget.items) {
+      final channel = item.channel.trim();
+      channels.add(channel.isEmpty ? '未分类' : channel);
+    }
+    final list = channels.toList();
+    list.sort((a, b) {
+      if (a == '未分类') return 1;
+      if (b == '未分类') return -1;
+      return a.compareTo(b);
+    });
+    return list;
+  }
+
+  List<ItemType> _typesFor({String? channel, SubscriptionPlatform? platform}) {
+    return availableTypesFor(
+      widget.items,
+      channel: channel,
+      platform: platform,
+    );
+  }
+
+  List<ReadHubItem> get _filteredItems => applyFeedFilters(
+    widget.items,
+    channel: _filters.channel,
+    platform: _filters.platform,
+    type: _filters.type,
+  );
+
+  String _dateHeaderLabel(DateTime time) {
+    final now = DateTime.now();
+    final day = DateTime(time.year, time.month, time.day);
+    final today = DateTime(now.year, now.month, now.day);
+    final date = time.year == now.year
+        ? chineseDate(time)
+        : '${time.year}年${time.month}月${time.day}日';
+    if (day == today) return '$date · 今天';
+    if (day == today.subtract(const Duration(days: 1))) return '$date · 昨天';
+    return '$date · ${weekdayLabel(time)}';
+  }
+
+  String? _dateKey(DateTime? time) {
+    if (time == null) return null;
+    return '${time.year}-${time.month}-${time.day}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final filteredItems = _filteredItems;
     final mainItems = filteredItems.take(_visibleCount).toList(growable: false);
     final hasMore = filteredItems.length > mainItems.length;
-    final activeLabels = _nonPlatformFilterLabels;
     final feedChildren = <Widget>[];
     String? lastDateKey;
     for (var index = 0; index < mainItems.length; index++) {
@@ -379,148 +556,32 @@ class _FeedMixViewState extends State<FeedMixView> {
         ),
       );
     }
-    final platformItems = <PopupMenuEntry<String>>[
-      _platformMenuItem(
-        context,
-        value: 'all',
-        label: '全部平台',
-        selected: _platform == null,
-        dotColor: theme.colorScheme.primary,
-      ),
-      for (final platform in SubscriptionPlatform.values)
-        _platformMenuItem(
-          context,
-          value: platform.value,
-          label: platform.label,
-          selected: _platform == platform,
-          dotColor: ReadHubTheme.platformColor(platform.label),
-        ),
-    ];
-    final selectedLabel = _platform?.label ?? '全部平台';
-    final selectedColor = _platform == null
-        ? theme.colorScheme.primary
-        : ReadHubTheme.platformColor(_platform!.label);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AnimatedSize(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: _headerVisible
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        PopupMenuButton<String>(
-                          key: const ValueKey('platform-filter-dropdown'),
-                          tooltip: '选择平台',
-                          initialValue: _platform?.value ?? 'all',
-                          position: PopupMenuPosition.under,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          color: theme.colorScheme.surfaceContainerHigh,
-                          surfaceTintColor: Colors.transparent,
-                          constraints: const BoxConstraints(minWidth: 168),
-                          onSelected: (value) {
-                            if (value == 'all') {
-                              _selectPlatformFilter(null);
-                            } else {
-                              _selectPlatformFilter(
-                                SubscriptionPlatform.values.firstWhere(
-                                  (platform) => platform.value == value,
-                                ),
-                              );
-                            }
-                          },
-                          itemBuilder: (context) => platformItems,
-                          child: Container(
-                            height: 34,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(17),
-                              border: Border.all(
-                                color: theme.colorScheme.outlineVariant
-                                    .withValues(alpha: 0.55),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    color: selectedColor,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  selectedLabel,
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    color: theme.colorScheme.onSurface,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(width: 2),
-                                Icon(
-                                  Icons.expand_more_rounded,
-                                  size: 18,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const Spacer(),
-                        Tooltip(
-                          message: '筛选',
-                          child: TextButton.icon(
-                            onPressed: _openFilterSheet,
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
-                              minimumSize: const Size(0, 36),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            icon: const Icon(Icons.tune_rounded, size: 18),
-                            label: Text(
-                              activeLabels.isEmpty
-                                  ? '筛选'
-                                  : '筛选 (${activeLabels.length})',
-                            ),
-                          ),
-                        ),
-                      ],
+        if (widget.showHeader)
+          AnimatedSize(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _headerVisible
+                ? Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: FeedFilterHeader(
+                      items: widget.items,
+                      filters: _filters,
+                      onPlatformChanged: widget.onPlatformFilterChanged,
                     ),
-                    if (activeLabels.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          activeLabels.join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.primary,
-                          ),
-                        ),
-                      ),
-                  ],
-                )
-              : const SizedBox(width: double.infinity),
-        ),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
         if (filteredItems.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 16),
             child: Text(
               '该筛选下暂无内容。',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
           )
