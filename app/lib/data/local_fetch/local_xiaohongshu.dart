@@ -1,4 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show Size;
+
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../../core/cookie_utils.dart';
 import '../../core/profile_url.dart';
@@ -6,10 +10,15 @@ import 'local_http.dart';
 import 'local_models.dart';
 
 class XiaohongshuClient {
-  XiaohongshuClient({required this.http, required this.cookie});
+  XiaohongshuClient({
+    required this.http,
+    required this.cookie,
+    this.allowWebViewFallback = true,
+  });
 
   final DirectHttp http;
   final String cookie;
+  final bool allowWebViewFallback;
 
   Map<String, String> get _headers => {
     'User-Agent': cookieScraperUserAgent,
@@ -81,6 +90,129 @@ class XiaohongshuClient {
     return null;
   }
 
+  Future<Map<String, dynamic>?> _fetchInitialStateViaWebView(
+    String userId,
+  ) async {
+    if (!allowWebViewFallback) return null;
+    try {
+      final cookies = parseCookieHeader(cookie);
+      final manager = CookieManager.instance();
+      for (final entry in cookies.entries) {
+        try {
+          await manager.setCookie(
+            url: WebUri('https://www.xiaohongshu.com/'),
+            name: entry.key,
+            value: entry.value,
+            path: '/',
+            domain: '.xiaohongshu.com',
+          );
+        } catch (_) {}
+      }
+    } catch (_) {}
+    final completer = Completer<Map<String, dynamic>?>();
+    HeadlessInAppWebView? webView;
+    Timer? poll;
+    var busy = false;
+    var done = false;
+    Future<void> inspect(InAppWebViewController controller) async {
+      if (busy || done) return;
+      busy = true;
+      try {
+        final raw = await controller.evaluateJavascript(
+          source: _webViewStateJs,
+        );
+        if (raw is String && raw.isNotEmpty) {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map && decoded['user'] is Map) {
+            final state = Map<String, dynamic>.from(decoded);
+            final user = Map<String, dynamic>.from(state['user'] as Map);
+            final wrapped = <String, dynamic>{
+              'user': {
+                'userPageData': user['userPageData'],
+                'notes': user['notes'] ?? const [],
+              },
+            };
+            final page = _userPageData(wrapped);
+            if (page != null && page.isNotEmpty) {
+              done = true;
+              if (!completer.isCompleted) completer.complete(wrapped);
+            }
+          }
+        }
+      } catch (_) {}
+      busy = false;
+    }
+
+    try {
+      webView = HeadlessInAppWebView(
+        initialSize: const Size(390, 844),
+        initialUrlRequest: URLRequest(
+          url: WebUri('https://www.xiaohongshu.com/user/profile/$userId'),
+        ),
+        initialSettings: InAppWebViewSettings(
+          userAgent: cookieScraperUserAgent,
+          javaScriptEnabled: true,
+          domStorageEnabled: true,
+          databaseEnabled: true,
+          thirdPartyCookiesEnabled: true,
+        ),
+        onLoadStop: (controller, url) {
+          inspect(controller);
+        },
+      );
+      await webView.run();
+      poll = Timer.periodic(const Duration(milliseconds: 600), (_) async {
+        final controller = webView?.webViewController;
+        if (controller != null) await inspect(controller);
+      });
+      return await completer.future.timeout(
+        const Duration(seconds: 14),
+        onTimeout: () => null,
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      poll?.cancel();
+      try {
+        await webView?.dispose();
+      } catch (_) {}
+    }
+  }
+
+  Future<
+    ({
+      Map<String, dynamic>? state,
+      Map<String, dynamic>? page,
+      List<Map<dynamic, dynamic>> rawNotes,
+    })
+  >
+  _loadUserState(String userId) async {
+    var state = await _fetchInitialState(userId);
+    var page = state == null ? null : _userPageData(state);
+    var rawNotes = <Map<dynamic, dynamic>>[];
+    void collectNotes() {
+      rawNotes = <Map<dynamic, dynamic>>[];
+      if (state == null) return;
+      final user = _unwrap(state['user']);
+      if (user is Map) {
+        _collectNoteMaps(_unwrap(user['notes']), rawNotes);
+      }
+    }
+
+    collectNotes();
+    final needsFallback =
+        state == null || page == null || page.isEmpty || rawNotes.isEmpty;
+    if (needsFallback && allowWebViewFallback) {
+      final webState = await _fetchInitialStateViaWebView(userId);
+      if (webState != null) {
+        state = webState;
+        page = _userPageData(webState);
+        collectNotes();
+      }
+    }
+    return (state: state, page: page, rawNotes: rawNotes);
+  }
+
   Future<FetchResult> fetchUserNotes(String userId) async {
     const route = 'xiaohongshu/notes';
     if (!isXiaohongshuUserId(userId)) {
@@ -102,31 +234,28 @@ class XiaohongshuClient {
       );
     }
     try {
-      final state = await _fetchInitialState(userId);
-      if (state == null) {
+      final loaded = await _loadUserState(userId);
+      final page = loaded.page;
+      final rawNotes = loaded.rawNotes;
+      final nickname = _nickname(page);
+      if (loaded.state == null) {
         return FetchResult(
           route: route,
           source: 'local',
           ok: false,
-          items: [],
-          error: '小红书主页解析失败，请在「设置 → 抓取凭证」重新登录。',
+          items: const [],
+          error: '小红书主页解析失败，请在「设置 → 抓取凭证」重新登录后重试。',
         );
       }
-      final user = _unwrap(state['user']);
-      final page = _userPageData(state);
-      final nickname = _nickname(page);
-      if (user is! Map || page == null) {
+      if (page == null || page.isEmpty) {
         return FetchResult(
           route: route,
           source: 'local',
           ok: false,
-          items: [],
+          items: const [],
           error: '未获取到小红书用户数据，请确认用户 ID 并在「设置 → 抓取凭证」重新登录。',
         );
       }
-      final notes = _unwrap(user['notes']);
-      final rawNotes = <Map<dynamic, dynamic>>[];
-      _collectNoteMaps(notes, rawNotes);
       final items = <FeedItem>[];
       final seen = <String>{};
       for (final rawNote in rawNotes) {
@@ -233,10 +362,68 @@ class XiaohongshuClient {
     if (!isXiaohongshuUserId(userId)) return null;
     if (cookie.trim().isEmpty) return null;
     try {
-      final state = await _fetchInitialState(userId);
-      return _nickname(_userPageData(state ?? const {}));
+      final loaded = await _loadUserState(userId);
+      return _nickname(loaded.page);
     } catch (_) {
       return null;
     }
   }
 }
+
+const String _webViewStateJs = r'''
+(function() {
+  try {
+    var state = window.__INITIAL_STATE__;
+    if (!state || !state.user) return "";
+    function unwrap(v) {
+      for (var i = 0; i < 5; i++) {
+        if (v && typeof v === "object") {
+          if (v.__v_isRef && "value" in v) { v = v.value; continue; }
+          if (v._rawValue !== undefined && v._rawValue !== null) { v = v._rawValue; continue; }
+          if (v._value !== undefined && v._value !== null) { v = v._value; continue; }
+        }
+        break;
+      }
+      return v;
+    }
+    var page = unwrap(state.user.userPageData);
+    if (!page || typeof page !== "object") return "";
+    var notes = unwrap(state.user.notes);
+    var cards = [];
+    function walk(x, d) {
+      if (!x || d > 7) return;
+      if (Array.isArray(x)) { for (var i = 0; i < x.length; i++) walk(x[i], d + 1); return; }
+      if (typeof x !== "object") return;
+      var card = unwrap(x.noteCard || x.note_card);
+      if (card && typeof card === "object") {
+        var cu = unwrap(card.user) || {};
+        cards.push({id: x.id || x.noteId || card.noteId || card.id || "", noteCard: {
+          noteId: x.id || x.noteId || card.noteId || card.id || "",
+          displayTitle: card.displayTitle || card.title || "",
+          desc: card.desc || card.description || "",
+          time: card.time || card.publishTime || null,
+          user: {nickname: cu.nickname || cu.nickName || cu.name || ""}
+        }});
+        return;
+      }
+      if ((x.noteId || x.id) && (x.displayTitle || x.desc || x.title)) {
+        var xu = unwrap(x.user) || {};
+        cards.push({id: x.noteId || x.id, noteCard: {
+          noteId: x.noteId || x.id,
+          displayTitle: x.displayTitle || x.title || "",
+          desc: x.desc || "",
+          time: x.time || x.publishTime || null,
+          user: {nickname: xu.nickname || xu.nickName || xu.name || ""}
+        }});
+        return;
+      }
+      for (var k in x) {
+        if (k === "__v_isRef" || k === "dep" || k === "__v_isReactive" || k === "__v_raw" || k === "__v_skip") continue;
+        walk(x[k], d + 1);
+      }
+    }
+    walk(notes, 0);
+    return JSON.stringify({user: {userPageData: page, notes: cards}});
+  } catch (e) { return ""; }
+})()
+''';
