@@ -281,43 +281,60 @@ class _TopBar extends StatelessWidget {
     final theme = Theme.of(context);
     return Row(
       children: [
-        Container(
-          width: 11,
-          height: 11,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(3.5),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF5B8DEF), Color(0xFFE5669B), Color(0xFFF0B23E)],
-            ),
+        Expanded(
+          child: Row(
+            children: [
+              Container(
+                width: 11,
+                height: 11,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(3.5),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color(0xFF5B8DEF),
+                      Color(0xFFE5669B),
+                      Color(0xFFF0B23E),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  '茧外 · OutOfCocoon',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.2,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(width: 8),
-        Text(
-          '茧外',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-            letterSpacing: -0.3,
-            color: theme.colorScheme.primary,
-          ),
-        ),
-        const Spacer(),
         IconButton(
           tooltip: '随机漫游',
           onPressed: onRoam,
+          visualDensity: VisualDensity.compact,
           color: theme.colorScheme.primary,
           icon: const Icon(Icons.casino_outlined, size: 20),
         ),
         IconButton(
           tooltip: '搜索',
           onPressed: onSearch,
+          visualDensity: VisualDensity.compact,
           color: theme.colorScheme.primary,
           icon: const Icon(Icons.search_rounded, size: 20),
         ),
         IconButton(
           tooltip: '刷新',
           onPressed: loading ? null : () => onRefresh(),
+          visualDensity: VisualDensity.compact,
           color: loading
               ? theme.colorScheme.onSurfaceVariant
               : theme.colorScheme.primary,
@@ -326,6 +343,7 @@ class _TopBar extends StatelessWidget {
         IconButton(
           tooltip: '设置',
           onPressed: onSettings,
+          visualDensity: VisualDensity.compact,
           color: theme.colorScheme.primary,
           icon: const Icon(Icons.settings_outlined, size: 20),
         ),

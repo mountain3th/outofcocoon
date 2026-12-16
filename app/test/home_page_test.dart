@@ -27,6 +27,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('茧外 · OutOfCocoon'), findsOneWidget);
     expect(find.text('还没有本地内容'), findsOneWidget);
     expect(find.text('管理订阅'), findsOneWidget);
     expect(find.text('抓取凭证设置'), findsOneWidget);
