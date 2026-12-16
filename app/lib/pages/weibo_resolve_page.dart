@@ -9,8 +9,9 @@ import '../core/weibo_search.dart';
 import '../data/cookie_validator.dart';
 import '../data/local_cookie_store.dart';
 
-/// Opens Weibo with the saved login cookie and resolves a username (or
-/// `weibo.com/n/<name>` URL) into the numeric UID required by the scraper.
+/// Opens Weibo with the saved login cookie and resolves a username by following
+/// the normal `weibo.com/n/<name>` profile redirect, avoiding Weibo's search
+/// API which can trigger risk control and invalidate the login session.
 class WeiboResolvePage extends StatefulWidget {
   const WeiboResolvePage({super.key, required this.query, this.store});
 
@@ -29,11 +30,16 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
   DateTime? _deadline;
   bool _cookiesReady = false;
   bool _resolving = false;
+  bool _triedMobile = false;
   bool _pageLoading = true;
   bool _finished = false;
   String? _message;
 
-  String get _profileUrl => 'https://m.weibo.cn/';
+  String get _desktopProfileUrl =>
+      'https://weibo.com/n/${Uri.encodeComponent(widget.query)}';
+
+  String get _mobileProfileUrl =>
+      'https://m.weibo.cn/n/${Uri.encodeComponent(widget.query)}';
 
   @override
   void initState() {
@@ -98,35 +104,17 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
     }
     _resolving = true;
     try {
-      final queryJson = jsonEncode(widget.query);
       final raw = await controller.evaluateJavascript(
-        source:
-            '''
+        source: r'''
 (function() {
   try {
-    var q = $queryJson;
-    if (!window.__wbLookupStarted) {
-      window.__wbLookupStarted = true;
-      var url = '/api/container/getIndex?containerid=' +
-        encodeURIComponent('100103type=3&q=' + q);
-      fetch(url, {
-        credentials: 'include',
-        headers: {
-          'X-Requested-With': 'XMLHttpRequest',
-          'MWeibo-Pwa': '1',
-          'Accept': 'application/json, text/plain, */*'
-        }
-      }).then(function(r) { return r.text(); })
-        .then(function(t) { window.__wbLookup = { status: 1, body: t }; })
-        .catch(function(e) { window.__wbLookup = { status: -1, error: String(e) }; });
-    }
     var cards = [];
     var seen = {};
     var anchors = document.querySelectorAll('a[href*="/u/"],a[href*="/profile/"]');
     for (var i = 0; i < anchors.length; i++) {
       var a = anchors[i];
       var href = a.getAttribute('href') || '';
-      var m = href.match(/(?:\\/u\\/|\\/profile\\/)(\\d{5,})/);
+      var m = href.match(/(?:\/u\/|\/profile\/)(\d{5,})/);
       if (!m) continue;
       var id = m[1];
       if (seen[id]) continue;
@@ -147,11 +135,7 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
       }
       cards.push({ id: id, href: href, text: text.slice(0, 500), name: name });
     }
-    return JSON.stringify({
-      url: window.location.href,
-      cards: cards,
-      lookup: window.__wbLookup || null
-    });
+    return JSON.stringify({ url: window.location.href, cards: cards });
   } catch (e) { return ""; }
 })()
 ''',
@@ -169,21 +153,6 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
         if (uidFromUrl != null) {
           match = WeiboUserMatch(uid: uidFromUrl);
         }
-        if (match == null) {
-          final lookup = decoded['lookup'];
-          if (lookup is Map &&
-              lookup['status'] == 1 &&
-              lookup['body'] is String) {
-            try {
-              final payload = jsonDecode(lookup['body'] as String);
-              match = findWeiboUserInPayload(
-                payload,
-                widget.query,
-                exactOnly: true,
-              );
-            } catch (_) {}
-          }
-        }
         if (match == null && decoded['cards'] is List) {
           match = findWeiboUserFromCards(
             List<dynamic>.from(decoded['cards'] as List),
@@ -191,22 +160,38 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
           );
         }
         if (match != null) {
-          await _saveCookies();
+          await _saveCookiesOnlyIfMissing();
           _finished = true;
           _poll?.cancel();
           if (mounted) Navigator.of(context).pop(match);
           return;
         }
+        final lowerUrl = pageUrl.toLowerCase();
+        final shouldTryMobile =
+            !_triedMobile &&
+            (lowerUrl.contains('passport') ||
+                lowerUrl.contains('visitor') ||
+                DateTime.now().isAfter(
+                  _deadline!.subtract(const Duration(seconds: 15)),
+                ));
+        if (shouldTryMobile) {
+          _triedMobile = true;
+          await controller.loadUrl(
+            urlRequest: URLRequest(url: WebUri(_mobileProfileUrl)),
+          );
+        }
       }
     } catch (_) {
-      // Keep polling while the page loads / fetch completes.
+      // Keep polling while the page loads.
     } finally {
       _resolving = false;
     }
   }
 
-  Future<void> _saveCookies() async {
+  Future<void> _saveCookiesOnlyIfMissing() async {
     try {
+      final existing = await _store.load(CookiePlatform.weibo);
+      if (existing != null) return;
       final urls = [
         'https://m.weibo.cn/',
         'https://weibo.com/',
@@ -244,6 +229,7 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
   void _retry() {
     _finished = false;
     _resolving = false;
+    _triedMobile = false;
     _deadline = DateTime.now().add(const Duration(seconds: 25));
     _poll?.cancel();
     _poll = Timer.periodic(
@@ -251,7 +237,9 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
       (_) => _tryResolve(),
     );
     if (mounted) setState(() => _message = null);
-    _controller?.loadUrl(urlRequest: URLRequest(url: WebUri(_profileUrl)));
+    _controller?.loadUrl(
+      urlRequest: URLRequest(url: WebUri(_desktopProfileUrl)),
+    );
   }
 
   @override
@@ -272,10 +260,10 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
                       children: [
                         InAppWebView(
                           initialUrlRequest: URLRequest(
-                            url: WebUri(_profileUrl),
+                            url: WebUri(_desktopProfileUrl),
                           ),
                           initialSettings: InAppWebViewSettings(
-                            userAgent: weiboMobileUserAgent,
+                            userAgent: cookieScraperUserAgent,
                             javaScriptEnabled: true,
                             domStorageEnabled: true,
                             databaseEnabled: true,
