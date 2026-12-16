@@ -902,4 +902,21 @@ void main() {
     ]);
     expect(result.subscriptions, hasLength(2));
   });
+
+  test('rejects generic Xiaohongshu search labels as nickname', () {
+    expect(sanitizeXiaohongshuNickname('全部'), '');
+    expect(sanitizeXiaohongshuNickname(' 用户 '), '');
+    expect(sanitizeXiaohongshuNickname('测试小红薯'), '测试小红薯');
+    final match = findXiaohongshuUser([
+      {
+        'userInfo': {
+          'userId': '5ff0e6500000000001008400',
+          'redId': '123456789',
+          'nickname': '全部',
+        },
+      },
+    ], '123456789');
+    expect(match?.userId, '5ff0e6500000000001008400');
+    expect(match?.name, '');
+  });
 }

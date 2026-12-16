@@ -6,6 +6,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../../core/cookie_utils.dart';
 import '../../core/profile_url.dart';
+import '../../core/xiaohongshu_search.dart';
 import 'local_http.dart';
 import 'local_models.dart';
 
@@ -77,14 +78,14 @@ class XiaohongshuClient {
   String? _nickname(Map<String, dynamic>? page) {
     if (page == null) return null;
     for (final key in ['nickname', 'name', 'userName']) {
-      final value = page[key]?.toString().trim();
-      if (value != null && value.isNotEmpty) return value;
+      final value = sanitizeXiaohongshuNickname(page[key]?.toString());
+      if (value.isNotEmpty) return value;
     }
     final basic = page['basicInfo'];
     if (basic is Map) {
       for (final key in ['nickname', 'name']) {
-        final value = basic[key]?.toString().trim();
-        if (value != null && value.isNotEmpty) return value;
+        final value = sanitizeXiaohongshuNickname(basic[key]?.toString());
+        if (value.isNotEmpty) return value;
       }
     }
     return null;

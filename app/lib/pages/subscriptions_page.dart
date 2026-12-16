@@ -543,17 +543,25 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
           identifier: identifier,
           source: _source,
         );
-        await state.refreshLocal();
+        // Fetch in the background so adding a subscription returns immediately.
+        unawaited(state.refreshLocal(platform: _platform));
         if (!mounted) return;
         Navigator.of(context).pop(true);
         return;
       }
-      await state.createApi().createSubscription(
+      final api = state.createApi();
+      final created = await api.createSubscription(
         platform: _platform,
         name: name,
         identifier: identifier,
         sources: [_source],
+        requestRefresh: false,
       );
+      unawaited(() async {
+        try {
+          await api.refreshSubscription(created.id);
+        } catch (_) {}
+      }());
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } on ApiException catch (error) {

@@ -135,10 +135,14 @@ class ReadHubApi {
     required String name,
     required String identifier,
     required List<String> sources,
+    bool requestRefresh = true,
   }) async {
     final response = await _send(
       () => _client.post(
-        _endpoint('/api/v1/subscriptions', {'refresh': '1'}),
+        _endpoint(
+          '/api/v1/subscriptions',
+          requestRefresh ? {'refresh': '1'} : null,
+        ),
         headers: _jsonHeaders,
         body: jsonEncode({
           'platform': platform.value,

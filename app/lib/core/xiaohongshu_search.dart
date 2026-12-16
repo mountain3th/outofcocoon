@@ -1,3 +1,28 @@
+const _genericXiaohongshuNames = {
+  '全部',
+  '综合',
+  '用户',
+  '笔记',
+  '关注',
+  '粉丝',
+  '搜索',
+  '小红书',
+  '视频',
+  '直播',
+  '商品',
+  '地点',
+  '筛选',
+  '最新',
+  '最热',
+};
+
+String sanitizeXiaohongshuNickname(String? raw) {
+  final value = raw?.trim() ?? '';
+  if (value.isEmpty) return '';
+  if (_genericXiaohongshuNames.contains(value)) return '';
+  return value;
+}
+
 class XiaohongshuUserMatch {
   const XiaohongshuUserMatch({
     required this.userId,
@@ -46,10 +71,10 @@ XiaohongshuUserMatch? findXiaohongshuUser(dynamic userLists, String query) {
         _stringField(node, ['redId', 'red_id', 'redId']) ??
         _stringField(inner, ['redId', 'red_id']);
     if (userId != null && redId != null && seen.add(userId)) {
-      final name =
-          _stringField(node, ['nickname', 'nickName', 'name', 'userName']) ??
-          _stringField(inner, ['nickname', 'nickName', 'name', 'userName']) ??
-          '';
+      final name = sanitizeXiaohongshuNickname(
+        _stringField(node, ['nickname', 'nickName', 'name', 'userName']) ??
+            _stringField(inner, ['nickname', 'nickName', 'name', 'userName']),
+      );
       final token =
           _stringField(node, ['xsecToken', 'xsec_token']) ??
           _stringField(inner, ['xsecToken', 'xsec_token']);
@@ -92,7 +117,7 @@ XiaohongshuUserMatch? findXiaohongshuUserFromCards(
     final href = raw['href']?.toString() ?? '';
     final combined = '$text $href'.toLowerCase();
     if (id.toLowerCase() == target || combined.contains(target)) {
-      final name = raw['name']?.toString().trim() ?? '';
+      final name = sanitizeXiaohongshuNickname(raw['name']?.toString());
       String? token;
       final tokenMatch = RegExp(r'xsec_token=([^&]+)').firstMatch(href);
       if (tokenMatch != null) {

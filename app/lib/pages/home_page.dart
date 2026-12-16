@@ -578,6 +578,11 @@ class _LocalHomeView extends StatelessWidget {
                       ),
                     )
                   else ...[
+                    if (refreshing)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 12),
+                        child: LinearProgressIndicator(minHeight: 2),
+                      ),
                     const SizedBox(height: 16),
                     FeedMixView(
                       items: items,
