@@ -1,0 +1,208 @@
+import '../../core/cookie_utils.dart';
+import '../local_cookie_store.dart';
+import '../models.dart';
+import 'local_bilibili.dart';
+import 'local_feed_store.dart';
+import 'local_http.dart';
+import 'local_item_mapper.dart';
+import 'local_models.dart';
+import 'local_rss.dart';
+import 'local_zhihu.dart';
+
+typedef LocalCookieReader = Future<String?> Function(CookiePlatform platform);
+
+class LocalFeedService {
+  LocalFeedService({
+    LocalCredentialStore? credentials,
+    DirectHttp? http,
+    this.cookieReader,
+  }) : _credentials = credentials ?? LocalCredentialStore(),
+       _injectedHttp = http;
+
+  final LocalCredentialStore _credentials;
+  final DirectHttp? _injectedHttp;
+  final LocalCookieReader? cookieReader;
+
+  Future<String?> _readCookie(CookiePlatform platform) async {
+    final reader = cookieReader;
+    if (reader != null) {
+      try {
+        return await reader(platform);
+      } catch (_) {
+        return null;
+      }
+    }
+    try {
+      return (await _credentials.load(platform))?.cookie;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<LocalFeedSnapshot> refresh({
+    required LocalFeedSnapshot current,
+    DateTime? now,
+  }) async {
+    final syncTime = now ?? DateTime.now();
+    final http = _injectedHttp ?? DirectHttp();
+    final ownsHttp = _injectedHttp == null;
+    try {
+      final zhihuCookie = await _readCookie(CookiePlatform.zhihu) ?? '';
+      final bilibiliCookie = await _readCookie(CookiePlatform.bilibili) ?? '';
+      final zhihu = ZhihuClient(http: http, cookiesRaw: zhihuCookie);
+      final bilibili = BilibiliClient(
+        http: http,
+        configuredCookies: {
+          if (bilibiliCookie.isNotEmpty) 'current': bilibiliCookie,
+        },
+      );
+
+      final existingById = {for (final item in current.items) item.id: item};
+      final fetched = <ReadHubItem>[];
+      final statuses = <LocalFeedStatus>[];
+
+      for (final subscription in current.subscriptions) {
+        if (!subscription.enabled) continue;
+        for (final source in subscription.sources) {
+          final key =
+              '${subscription.platform.value}:${subscription.identifier}:$source';
+          final name =
+              '${subscription.name} · ${subscriptionSourceLabel(source)}';
+          try {
+            final result = await _fetchSource(
+              subscription: subscription,
+              source: source,
+              zhihu: zhihu,
+              bilibili: bilibili,
+              http: http,
+            );
+            if (!result.ok) {
+              throw StateError(result.error ?? '抓取失败');
+            }
+            final mapped = <ReadHubItem>[];
+            for (final item in result.items) {
+              final readHubItem = mapScrapedItem(
+                item,
+                sourceName: subscription.name,
+                now: syncTime,
+              );
+              if (readHubItem == null) continue;
+              if (subscription.includeTypes.isNotEmpty &&
+                  !subscription.includeTypes.contains(readHubItem.type)) {
+                continue;
+              }
+              mapped.add(readHubItem);
+            }
+            fetched.addAll(mapped);
+            statuses.add(
+              LocalFeedStatus(
+                key: key,
+                name: name,
+                lastSuccessAt: syncTime,
+                lastError: null,
+                itemCount: mapped.length,
+              ),
+            );
+          } catch (error) {
+            statuses.add(
+              LocalFeedStatus(
+                key: key,
+                name: name,
+                lastSuccessAt: null,
+                lastError: _friendlyError(error),
+                itemCount: 0,
+              ),
+            );
+          }
+        }
+      }
+
+      final merged = <String, ReadHubItem>{...existingById};
+      for (final item in fetched) {
+        final existing = merged[item.id];
+        merged[item.id] = existing == null
+            ? item
+            : item.copyWith(
+                firstSeenAt: existing.firstSeenAt,
+                sentAt: existing.sentAt ?? 'local',
+              );
+      }
+      final items = merged.values.toList()
+        ..sort((a, b) {
+          final ap = a.publishedAt;
+          final bp = b.publishedAt;
+          if (ap == null && bp == null) return 0;
+          if (ap == null) return 1;
+          if (bp == null) return -1;
+          return bp.compareTo(ap);
+        });
+      final capped = items.length > 800 ? items.sublist(0, 800) : items;
+
+      return LocalFeedSnapshot(
+        subscriptions: current.subscriptions,
+        items: capped,
+        feeds: statuses,
+        lastSyncAt: syncTime,
+      );
+    } finally {
+      if (ownsHttp) http.close();
+    }
+  }
+
+  Future<FetchResult> _fetchSource({
+    required Subscription subscription,
+    required String source,
+    required ZhihuClient zhihu,
+    required BilibiliClient bilibili,
+    required DirectHttp http,
+  }) async {
+    switch (subscription.platform) {
+      case SubscriptionPlatform.zhihu:
+        final outcome = switch (source) {
+          'activities' => await zhihu.fetchActivities(subscription.identifier),
+          'answers' => await zhihu.fetchAnswers(subscription.identifier),
+          'posts' => await zhihu.fetchPosts(subscription.identifier),
+          'pins' => await zhihu.fetchPins(subscription.identifier),
+          _ => null,
+        };
+        if (outcome == null) {
+          return FetchResult(
+            route: 'zhihu/$source',
+            source: 'local',
+            ok: false,
+            items: const [],
+            error: '不支持的知乎来源：$source',
+          );
+        }
+        return outcome.result;
+      case SubscriptionPlatform.bilibili:
+        return switch (source) {
+          'dynamic' => await bilibili.fetchDynamic(subscription.identifier),
+          'video' => await bilibili.fetchVideo(subscription.identifier),
+          'article' => await bilibili.fetchArticle(subscription.identifier),
+          _ => FetchResult(
+            route: 'bilibili/$source',
+            source: 'local',
+            ok: false,
+            items: const [],
+            error: '不支持的 B站来源：$source',
+          ),
+        };
+      case SubscriptionPlatform.rss:
+        return fetchRssFeed(
+          http: http,
+          route: 'rss/${subscription.identifier}',
+          url: subscription.identifier,
+          source: 'local',
+        );
+    }
+  }
+
+  String _friendlyError(Object error) {
+    var text = error.toString();
+    for (final prefix in const ['Bad state: ', 'Exception: ', 'StateError: ']) {
+      if (text.startsWith(prefix)) text = text.substring(prefix.length);
+    }
+    return text;
+  }
+}

@@ -5,7 +5,7 @@ import 'package:readhub/data/app_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('starts with the minimal connect view and opens settings', (
+  testWidgets('starts in local mode without backend and opens settings', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -25,10 +25,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('连接你的阅读流'), findsOneWidget);
-    expect(find.text('设置连接'), findsOneWidget);
+    expect(find.text('还没有本地内容'), findsOneWidget);
+    expect(find.text('立即抓取'), findsOneWidget);
+    expect(find.text('抓取凭证设置'), findsOneWidget);
 
-    await tester.tap(find.text('设置连接'));
+    await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
 
     expect(find.text('服务地址'), findsOneWidget);

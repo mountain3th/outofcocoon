@@ -301,13 +301,8 @@ Uint8List sha256Bytes(List<int> input) {
   while (msg.length % 64 != 56) {
     msg.add(0);
   }
-  final high = bitLen ~/ 0x100000000;
-  final low = bitLen & 0xFFFFFFFF;
   for (var i = 7; i >= 0; i--) {
-    msg.add((high >> (8 * i)) & 0xff);
-  }
-  for (var i = 7; i >= 0; i--) {
-    msg.add((low >> (8 * i)) & 0xff);
+    msg.add((bitLen >> (8 * i)) & 0xff);
   }
 
   var h0 = 0x6a09e667;
@@ -403,16 +398,27 @@ String hmacSha256Hex(List<int> key, List<int> data) =>
 
 /// Self-test used by the CLI before doing network work.
 void selfTestCrypto() {
-  assert(md5Hex('abc') == '900150983cd24fb0d6963f7d28e17f72');
-  assert(
+  void check(bool condition, String name) {
+    if (!condition) throw StateError('crypto self-test failed: $name');
+  }
+
+  check(md5Hex('abc') == '900150983cd24fb0d6963f7d28e17f72', 'md5');
+  check(
     sha256Hex('abc') ==
         'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    'sha256',
   );
-  assert(
+  check(
+    sha256Hex('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq') ==
+        '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1',
+    'sha256 multi-block',
+  );
+  check(
     hmacSha256Hex(
           utf8.encode('key'),
           utf8.encode('The quick brown fox jumps over the lazy dog'),
         ) ==
         'f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8',
+    'hmac-sha256',
   );
 }

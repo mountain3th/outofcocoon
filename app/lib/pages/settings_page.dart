@@ -214,6 +214,11 @@ class _SettingsPageState extends State<SettingsPage> {
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 48),
               children: [
                 const _Label('连接'),
+                const SizedBox(height: 6),
+                Text(
+                  '可选。未填写 API Token 时使用本地模式：在下方「抓取凭证」登录后即可直接抓取和浏览。',
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _baseUrlController,

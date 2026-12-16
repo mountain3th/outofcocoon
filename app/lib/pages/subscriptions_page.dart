@@ -26,13 +26,15 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   }
 
   Future<void> _load() async {
-    final api = AppScope.of(context).createApi();
+    final state = AppScope.of(context);
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final items = await api.fetchSubscriptions();
+      final items = state.settings.isConfigured
+          ? await state.createApi().fetchSubscriptions()
+          : state.local.subscriptions;
       if (!mounted) return;
       setState(() {
         _items = items;
@@ -58,9 +60,18 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   }
 
   Future<void> _toggle(Subscription subscription, bool enabled) async {
-    final api = AppScope.of(context).createApi();
+    final state = AppScope.of(context);
     try {
-      final updated = await api.setSubscriptionEnabled(
+      if (!state.settings.isConfigured) {
+        await state.setLocalSubscriptionEnabled(subscription.id, enabled);
+        if (!mounted) return;
+        setState(() {
+          _items = state.local.subscriptions;
+        });
+        state.subscriptionsChanged();
+        return;
+      }
+      final updated = await state.createApi().setSubscriptionEnabled(
         subscription.id,
         enabled,
       );
@@ -70,9 +81,11 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           for (final item in _items) item.id == updated.id ? updated : item,
         ];
       });
-      AppScope.of(context).subscriptionsChanged();
+      state.subscriptionsChanged();
     } on ApiException catch (error) {
       if (mounted) _showMessage(error.message);
+    } catch (error) {
+      if (mounted) _showMessage('操作失败：$error');
     }
   }
 
@@ -95,17 +108,27 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    final state = AppScope.of(context);
     try {
-      await AppScope.of(context)
-          .createApi()
-          .deleteSubscription(subscription.id);
+      if (!state.settings.isConfigured) {
+        await state.deleteLocalSubscription(subscription.id);
+        if (!mounted) return;
+        setState(() {
+          _items = state.local.subscriptions;
+        });
+        state.subscriptionsChanged();
+        return;
+      }
+      await state.createApi().deleteSubscription(subscription.id);
       if (!mounted) return;
       setState(() {
         _items = _items.where((item) => item.id != subscription.id).toList();
       });
-      AppScope.of(context).subscriptionsChanged();
+      state.subscriptionsChanged();
     } on ApiException catch (error) {
       if (mounted) _showMessage(error.message);
+    } catch (error) {
+      if (mounted) _showMessage('删除失败：$error');
     }
   }
 
@@ -347,8 +370,21 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
       _saving = true;
       _error = null;
     });
+    final state = AppScope.of(context);
     try {
-      await AppScope.of(context).createApi().createSubscription(
+      if (!state.settings.isConfigured) {
+        await state.addLocalSubscription(
+          platform: _platform,
+          name: name,
+          identifier: identifier,
+          source: _source,
+        );
+        await state.refreshLocal();
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
+        return;
+      }
+      await state.createApi().createSubscription(
         platform: _platform,
         name: name,
         identifier: identifier,
@@ -366,7 +402,7 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
     } catch (error) {
       if (mounted) {
         setState(() {
-          _error = '$error';
+          _error = error.toString().replaceFirst('Invalid argument(s): ', '');
           _saving = false;
         });
       }

@@ -96,11 +96,28 @@ class _HomePageState extends State<HomePage> {
         .push(MaterialPageRoute<void>(builder: (_) => const SearchPage()));
   }
 
+  Future<void> _refreshLocal() async {
+    final state = AppScope.of(context);
+    await state.refreshLocal();
+    if (!mounted) return;
+    if (state.localError != null) {
+      _toast('本地抓取失败：${state.localError}');
+    } else if (state.local.errors.isNotEmpty) {
+      _toast(state.local.errors.first);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     if (!state.settings.isConfigured) {
-      return _ConnectView(onOpenSettings: _openSettings);
+      return _LocalHomeView(
+        state: state,
+        onRefresh: _refreshLocal,
+        onSearch: _openSearch,
+        onSettings: _openSettings,
+        onOpenUrl: _openUrl,
+      );
     }
     return Scaffold(
       body: SafeArea(
@@ -392,51 +409,155 @@ class _ErrorLine extends StatelessWidget {
   }
 }
 
-class _ConnectView extends StatelessWidget {
-  const _ConnectView({required this.onOpenSettings});
+class _LocalHomeView extends StatelessWidget {
+  const _LocalHomeView({
+    required this.state,
+    required this.onRefresh,
+    required this.onSearch,
+    required this.onSettings,
+    required this.onOpenUrl,
+  });
 
-  final VoidCallback onOpenSettings;
+  final AppState state;
+  final Future<void> Function() onRefresh;
+  final VoidCallback onSearch;
+  final VoidCallback onSettings;
+  final Future<void> Function(String url) onOpenUrl;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
+    final local = state.local;
+    final items = local.items;
+    final refreshing = state.localRefreshing;
+    final enabledCount = local.subscriptions
+        .where((subscription) => subscription.enabled)
+        .length;
+    final errors = [
+      if (state.localError != null) state.localError!,
+      ...local.errors,
+    ];
+    final now = DateTime.now();
+    final title = items.isEmpty
+        ? (refreshing ? '正在抓取本地内容' : '还没有本地内容')
+        : '本地 ${items.length} 条内容';
     return Scaffold(
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 48),
-              children: [
-                Text(
-                  'ReadHub',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.3,
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: onRefresh,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 56),
+                children: [
+                  _TopBar(
+                    loading: refreshing,
+                    onRefresh: onRefresh,
+                    onSearch: onSearch,
+                    onSettings: onSettings,
                   ),
-                ),
-                const SizedBox(height: 120),
-                Text('连接你的阅读流', style: theme.textTheme.headlineSmall),
-                const SizedBox(height: 12),
-                Text(
-                  '填写 ReadHub 服务地址和 API Token，开始阅读每日摘要。',
-                  style: theme.textTheme.bodyMedium?.copyWith(color: muted),
-                ),
-                const SizedBox(height: 28),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: FilledButton(
-                    onPressed: onOpenSettings,
-                    child: const Text('设置连接'),
+                  const SizedBox(height: 36),
+                  Text(
+                    '${chineseDate(now)} · ${weekdayLabel(now)}',
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
                   ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'Token 仅保存在本机。',
-                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                ),
-              ],
+                  const SizedBox(height: 8),
+                  Text(title, style: theme.textTheme.headlineSmall),
+                  const SizedBox(height: 6),
+                  Text(
+                    '$enabledCount 个订阅 · 最近同步 ${local.lastSyncAt == null ? '尚未同步' : relativeTime(local.lastSyncAt)}',
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '本地模式：内容直接抓取自手机网络，未连接后端。',
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  ),
+                  if (errors.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    for (final error in errors.take(3))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          error,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: onSettings,
+                        child: const Text('检查抓取凭证'),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  const Divider(),
+                  if (refreshing && items.isEmpty)
+                    const _LoadingLine(loading: true)
+                  else if (items.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 32),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '点击下方按钮开始抓取。知乎/B站需要先在设置里的「抓取凭证」完成登录；想法和 RSS 可以直接抓取。',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: muted,
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          FilledButton(
+                            onPressed: () {
+                              onRefresh();
+                            },
+                            child: const Text('立即抓取'),
+                          ),
+                          const SizedBox(height: 6),
+                          TextButton(
+                            onPressed: onSettings,
+                            child: const Text('抓取凭证设置'),
+                          ),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Text('条目', style: theme.textTheme.titleMedium),
+                        const Spacer(),
+                        Text(
+                          '${items.length}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    for (var index = 0; index < items.length; index++) ...[
+                      ItemTile(
+                        item: items[index],
+                        onTap: () => onOpenUrl(items[index].url),
+                      ),
+                      if (index != items.length - 1) const Divider(),
+                    ],
+                    const SizedBox(height: 32),
+                    Text(
+                      '数据仅保存在本机',
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),

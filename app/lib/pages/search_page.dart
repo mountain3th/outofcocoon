@@ -58,7 +58,10 @@ class _SearchPageState extends State<SearchPage> {
       _error = null;
     });
     try {
-      final items = await AppScope.of(context).createApi().searchItems(query);
+      final state = AppScope.of(context);
+      final items = state.settings.isConfigured
+          ? await state.createApi().searchItems(query)
+          : await state.searchLocal(query);
       if (!mounted || requestId != _requestId) return;
       setState(() {
         _items = items;

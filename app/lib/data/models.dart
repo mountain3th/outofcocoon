@@ -146,6 +146,45 @@ class ReadHubItem {
 
   DateTime? get displayTime => publishedAt ?? firstSeenAt;
 
+  ReadHubItem copyWith({
+    String? id,
+    String? title,
+    String? url,
+    ItemType? type,
+    String? author,
+    String? source,
+    String? excerpt,
+    DateTime? publishedAt,
+    DateTime? firstSeenAt,
+    String? sentAt,
+  }) {
+    return ReadHubItem(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      url: url ?? this.url,
+      type: type ?? this.type,
+      author: author ?? this.author,
+      source: source ?? this.source,
+      excerpt: excerpt ?? this.excerpt,
+      publishedAt: publishedAt ?? this.publishedAt,
+      firstSeenAt: firstSeenAt ?? this.firstSeenAt,
+      sentAt: sentAt ?? this.sentAt,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'url': url,
+    'type': type.value,
+    'author': author,
+    'source': source,
+    'excerpt': excerpt,
+    'published_at': publishedAt?.toUtc().toIso8601String(),
+    'first_seen_at': firstSeenAt?.toUtc().toIso8601String(),
+    'sent_at': sentAt,
+  };
+
   factory ReadHubItem.fromJson(Map<String, dynamic> json) {
     return ReadHubItem(
       id: _string(json['id']),
@@ -285,6 +324,36 @@ class Subscription {
 
   String get sourcesLabel => sources.map(subscriptionSourceLabel).join(' / ');
 
+  Subscription copyWith({
+    String? id,
+    SubscriptionPlatform? platform,
+    String? name,
+    String? identifier,
+    List<String>? sources,
+    List<ItemType>? includeTypes,
+    bool? enabled,
+  }) {
+    return Subscription(
+      id: id ?? this.id,
+      platform: platform ?? this.platform,
+      name: name ?? this.name,
+      identifier: identifier ?? this.identifier,
+      sources: sources ?? this.sources,
+      includeTypes: includeTypes ?? this.includeTypes,
+      enabled: enabled ?? this.enabled,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'platform': platform.value,
+    'name': name,
+    'identifier': identifier,
+    'sources': sources,
+    'includeTypes': includeTypes.map((type) => type.value).toList(),
+    'enabled': enabled,
+  };
+
   factory Subscription.fromJson(Map<String, dynamic> json) {
     return Subscription(
       id: _string(json['id']),
@@ -300,4 +369,20 @@ class Subscription {
       enabled: json['enabled'] != false,
     );
   }
+}
+
+List<ItemType> defaultIncludeTypesFor(SubscriptionPlatform platform) {
+  return switch (platform) {
+    SubscriptionPlatform.zhihu => const [
+      ItemType.answer,
+      ItemType.article,
+      ItemType.pin,
+    ],
+    SubscriptionPlatform.bilibili => const [
+      ItemType.video,
+      ItemType.dynamic,
+      ItemType.article,
+    ],
+    SubscriptionPlatform.rss => const [],
+  };
 }
