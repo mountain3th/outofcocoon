@@ -202,6 +202,30 @@ String? localExcerpt(String content) {
   return plain.length <= 200 ? plain : '${plain.substring(0, 200)}…';
 }
 
+List<String> extractImagesFromHtml(String html) {
+  if (html.isEmpty) return const [];
+  final out = <String>[];
+  final seen = <String>{};
+  final tagRe = RegExp(r'<img\b[^>]*>', caseSensitive: false);
+  final attrRe = RegExp(
+    r'''(?:data-src|data-original|src)\s*=\s*["']([^"']+)["']''',
+    caseSensitive: false,
+  );
+  for (final match in tagRe.allMatches(html)) {
+    final attr = attrRe.firstMatch(match.group(0) ?? '');
+    if (attr == null) continue;
+    var url = decodeHtmlEntities(attr.group(1)!.trim());
+    if (url.isEmpty || url.startsWith('data:')) continue;
+    if (url.startsWith('//')) url = 'https:$url';
+    if (url.startsWith('http://')) {
+      url = 'https://${url.substring('http://'.length)}';
+    }
+    if (!url.startsWith('https://')) continue;
+    if (seen.add(url)) out.add(url);
+  }
+  return out;
+}
+
 ReadHubItem? mapScrapedItem(
   FeedItem item, {
   required String sourceName,
@@ -230,6 +254,7 @@ ReadHubItem? mapScrapedItem(
     source: sourceName,
     excerpt: excerpt,
     content: content,
+    images: extractImagesFromHtml(item.content),
     publishedAt: item.publishedAt?.toLocal() ?? now,
     firstSeenAt: now,
     platform: inferPlatformFromUrl(uri),

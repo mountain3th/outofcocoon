@@ -958,6 +958,37 @@ class BilibiliClient {
     return text.isEmpty ? null : text;
   }
 
+  List<String> _extractOpusImages(String html) {
+    if (html.isEmpty) return const [];
+    final out = <String>[];
+    final seen = <String>{};
+    final tagRe = RegExp(r'<img\b[^>]*>', caseSensitive: false);
+    final attrRe = RegExp(
+      r'''(?:data-src|data-original|src)\s*=\s*["']([^"']+)["']''',
+      caseSensitive: false,
+    );
+    for (final match in tagRe.allMatches(html)) {
+      final attr = attrRe.firstMatch(match.group(0) ?? '');
+      if (attr == null) continue;
+      var url = decodeHtmlEntities(attr.group(1)!.trim());
+      if (url.isEmpty || url.startsWith('data:')) continue;
+      if (url.startsWith('//')) url = 'https:$url';
+      if (url.startsWith('http://')) {
+        url = 'https://${url.substring('http://'.length)}';
+      }
+      if (!url.startsWith('https://')) continue;
+      if (!url.contains('hdslb.com/bfs/')) continue;
+      if (url.contains('/bfs/face/') ||
+          url.contains('/bfs/static/') ||
+          url.contains('/bfs/garb/') ||
+          url.contains('/bfs/video/')) {
+        continue;
+      }
+      if (seen.add(url)) out.add(url);
+    }
+    return out;
+  }
+
   DateTime? _extractOpusPubDate(String html) {
     final start = html.indexOf('window.__INITIAL_STATE__');
     if (start >= 0) {
@@ -1036,6 +1067,7 @@ class BilibiliClient {
       final feedContent = item['content']?.toString() ?? '';
       var title = feedContent;
       String content = feedContent;
+      var pageImages = const <String>[];
       DateTime? published;
       try {
         final resp = await http.get(
@@ -1052,17 +1084,19 @@ class BilibiliClient {
           final pageTitle = _extractOpusTitle(resp.body);
           if (pageTitle != null && pageTitle.isNotEmpty) title = pageTitle;
           content = _extractOpusContent(resp.body) ?? feedContent;
+          pageImages = _extractOpusImages(resp.body);
           published = _extractOpusPubDate(resp.body);
         }
       } catch (_) {
         pageStatuses.add(null);
       }
+      final imagesHtml = pageImages.map((image) => '<img src="$image">').join();
       items.add(
         FeedItem(
           title: title,
           link: url,
           author: authorName,
-          content: content,
+          content: imagesHtml.isEmpty ? content : '$imagesHtml$content',
           publishedAt: published,
         ),
       );
@@ -1104,10 +1138,8 @@ class BilibiliClient {
 
 /// Fetches and extracts a Bilibili opus (图文) page on demand, e.g. for old
 /// locally cached items that were stored before full content was kept.
-Future<({String? title, String? content})?> fetchBilibiliOpusDetails(
-  String url, {
-  DirectHttp? http,
-}) async {
+Future<({String? title, String? content, List<String> images})?>
+fetchBilibiliOpusDetails(String url, {DirectHttp? http}) async {
   final ownsHttp = http == null;
   final client = http ?? DirectHttp();
   try {
@@ -1129,9 +1161,11 @@ Future<({String? title, String? content})?> fetchBilibiliOpusDetails(
     final content = rawContent == null
         ? null
         : normalizeWhitespace(stripHtml(rawContent));
+    final images = extractor._extractOpusImages(resp.body);
     return (
       title: title == null || title.isEmpty ? null : title,
       content: content == null || content.isEmpty ? null : content,
+      images: images,
     );
   } catch (_) {
     return null;

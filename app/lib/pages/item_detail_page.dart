@@ -19,6 +19,7 @@ class ItemDetailPage extends StatefulWidget {
 class _ItemDetailPageState extends State<ItemDetailPage> {
   String? _content;
   late String _title;
+  late List<String> _images;
   bool _loadingContent = false;
 
   @override
@@ -26,8 +27,10 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
     super.initState();
     _content = widget.item.content;
     _title = widget.item.title;
+    _images = List<String>.from(widget.item.images);
     final missingContent = _content == null || _content!.trim().isEmpty;
-    if (missingContent && _isBilibiliOpus(widget.item.url)) {
+    final missingImages = _images.isEmpty;
+    if ((missingContent || missingImages) && _isBilibiliOpus(widget.item.url)) {
       _loadingContent = true;
       _loadBilibiliContent();
     }
@@ -52,6 +55,9 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
         }
         if (details.title != null && details.title!.isNotEmpty) {
           _title = details.title!;
+        }
+        if (details.images.isNotEmpty) {
+          _images = details.images;
         }
       }
     });
@@ -175,6 +181,65 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                       body,
                       style: theme.textTheme.bodyMedium?.copyWith(height: 1.85),
                     ),
+                  if (_images.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    for (final image in _images)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.network(
+                            image,
+                            width: double.infinity,
+                            fit: BoxFit.fitWidth,
+                            headers: const {
+                              'Referer': 'https://www.bilibili.com/',
+                            },
+                            loadingBuilder: (context, child, progress) {
+                              if (progress == null) return child;
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 24,
+                                ),
+                                child: Center(
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 1.5,
+                                    value: progress.expectedTotalBytes == null
+                                        ? null
+                                        : progress.cumulativeBytesLoaded /
+                                              progress.expectedTotalBytes!,
+                                  ),
+                                ),
+                              );
+                            },
+                            errorBuilder: (context, error, stackTrace) {
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 16,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.broken_image_outlined,
+                                      size: 18,
+                                      color: muted,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        '图片加载失败',
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(color: muted),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                  ],
                 ],
               ),
             ),

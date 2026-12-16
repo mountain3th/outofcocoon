@@ -154,6 +154,7 @@ class ReadHubItem {
     required this.publishedAt,
     required this.firstSeenAt,
     this.content,
+    this.images = const [],
     this.platform,
     this.channel = '未分类',
   });
@@ -166,6 +167,7 @@ class ReadHubItem {
   final String source;
   final String? excerpt;
   final String? content;
+  final List<String> images;
   final DateTime? publishedAt;
   final DateTime? firstSeenAt;
   final SubscriptionPlatform? platform;
@@ -185,6 +187,7 @@ class ReadHubItem {
     String? source,
     String? excerpt,
     String? content,
+    List<String>? images,
     DateTime? publishedAt,
     DateTime? firstSeenAt,
     SubscriptionPlatform? platform,
@@ -199,6 +202,7 @@ class ReadHubItem {
       source: source ?? this.source,
       excerpt: excerpt ?? this.excerpt,
       content: content ?? this.content,
+      images: images ?? this.images,
       publishedAt: publishedAt ?? this.publishedAt,
       firstSeenAt: firstSeenAt ?? this.firstSeenAt,
       platform: platform ?? this.platform,
@@ -217,6 +221,7 @@ class ReadHubItem {
     'channel': channel,
     'excerpt': excerpt,
     'content': content,
+    'images': images,
     'published_at': publishedAt?.toUtc().toIso8601String(),
     'first_seen_at': firstSeenAt?.toUtc().toIso8601String(),
   };
@@ -233,6 +238,13 @@ class ReadHubItem {
     final content = _nullableString(
       json['content'] ?? json['content_text'] ?? json['contentText'],
     );
+    final rawImages = json['images'];
+    final images = rawImages is List
+        ? rawImages
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .toList(growable: false)
+        : const <String>[];
     final rawChannel = _channelValue(json['channel']);
     return ReadHubItem(
       id: _string(json['id']),
@@ -243,6 +255,7 @@ class ReadHubItem {
       source: source,
       excerpt: excerpt,
       content: content,
+      images: images,
       publishedAt: _date(json['published_at'] ?? json['publishedAt']),
       firstSeenAt: _date(json['first_seen_at'] ?? json['firstSeenAt']),
       platform: _parsePlatform(json['platform']) ?? inferPlatformFromUrl(url),

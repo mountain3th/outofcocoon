@@ -10,6 +10,7 @@ import 'package:out_of_cocoon/data/local_fetch/local_bilibili.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_douban.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_http.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_item_mapper.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_models.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_weibo.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_xiaohongshu.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_xiaoyuzhou.dart';
@@ -311,6 +312,7 @@ void main() {
         client: MockClient((request) async {
           return http.Response(
             '<html><body><div class="opus-module-title"><div class="opus-module-title__inner">图文标题</div></div>'
+            '<div class="opus-module-top__album"><img src="//i0.hdslb.com/bfs/new_dyn/pic.png"></div>'
             '<div class="opus-module-content opus-paragraph-children"><p>图文正文完整内容</p></div></body></html>',
             200,
             headers: {'content-type': 'text/html; charset=utf-8'},
@@ -321,5 +323,24 @@ void main() {
     expect(details, isNotNull);
     expect(details!.title, '图文标题');
     expect(details.content, '图文正文完整内容');
+    expect(details.images, ['https://i0.hdslb.com/bfs/new_dyn/pic.png']);
+  });
+
+  test('mapScrapedItem extracts image URLs from HTML content', () {
+    final mapped = mapScrapedItem(
+      FeedItem(
+        title: '带图的图文',
+        link: 'https://www.bilibili.com/opus/1',
+        author: '作者',
+        content: '<img src="//i0.hdslb.com/bfs/new_dyn/a.png"><p>正文</p><img src="https://i0.hdslb.com/bfs/new_dyn/b.png">',
+      ),
+      sourceName: '作者',
+      now: DateTime.utc(2026, 12, 16),
+    );
+    expect(mapped!.images, [
+      'https://i0.hdslb.com/bfs/new_dyn/a.png',
+      'https://i0.hdslb.com/bfs/new_dyn/b.png',
+    ]);
+    expect(mapped.content, '正文');
   });
 }
