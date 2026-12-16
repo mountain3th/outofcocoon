@@ -5,11 +5,17 @@ import '../core/theme.dart';
 import '../data/models.dart';
 import 'item_tile.dart';
 
-/// Shared home feed browser:
-/// 1. topic channel chips (primary classification)
-/// 2. platform chips (secondary filter)
-/// 3. content type chips
-/// Main list is ordered by publish time (每日新鲜事, newest first).
+class _FeedFilters {
+  const _FeedFilters({this.channel, this.platform, this.type});
+
+  final String? channel;
+  final SubscriptionPlatform? platform;
+  final ItemType? type;
+}
+
+/// Shared home feed browser: filters live in a compact right-aligned sheet
+/// instead of taking three inline rows. Main list is ordered by publish time
+/// (每日新鲜事, newest first).
 class FeedMixView extends StatefulWidget {
   const FeedMixView({
     super.key,
@@ -39,9 +45,10 @@ class _FeedMixViewState extends State<FeedMixView> {
   void didUpdateWidget(covariant FeedMixView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.items != widget.items) {
-      final channels = _availableChannels;
-      if (_channel != null && !channels.contains(_channel)) _channel = null;
-      if (!_availableTypes.contains(_type)) _type = null;
+      if (_channel != null && !_availableChannels.contains(_channel)) {
+        _channel = null;
+      }
+      if (_type != null && !_availableTypes.contains(_type)) _type = null;
     }
   }
 
@@ -60,6 +67,19 @@ class _FeedMixViewState extends State<FeedMixView> {
     return list;
   }
 
+  List<ItemType> _typesFor({String? channel, SubscriptionPlatform? platform}) {
+    final types = <ItemType>{};
+    for (final item in widget.items) {
+      if (channel != null && item.channel != channel) continue;
+      if (platform != null && platformForItem(item) != platform) continue;
+      types.add(item.type);
+    }
+    return ItemType.values.where(types.contains).toList(growable: false);
+  }
+
+  List<ItemType> get _availableTypes =>
+      _typesFor(channel: _channel, platform: _platform);
+
   List<ReadHubItem> get _filteredItems => applyFeedFilters(
     widget.items,
     channel: _channel,
@@ -67,150 +87,70 @@ class _FeedMixViewState extends State<FeedMixView> {
     type: _type,
   );
 
-  List<ItemType> get _availableTypes {
-    final types = <ItemType>{};
-    for (final item in widget.items) {
-      if (_channel != null && item.channel != _channel) continue;
-      if (_platform != null && platformForItem(item) != _platform) continue;
-      types.add(item.type);
-    }
-    return ItemType.values.where(types.contains).toList(growable: false);
-  }
+  List<String> get _activeFilterLabels => [
+    ?_channel,
+    if (_platform != null) _platform!.label,
+    if (_type != null) _type!.label,
+  ];
 
-  void _selectChannel(String? channel) {
+  Future<void> _openFilterSheet() async {
+    final result = await showModalBottomSheet<_FeedFilters>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => _FilterSheet(
+        items: widget.items,
+        initialChannel: _channel,
+        initialPlatform: _platform,
+        initialType: _type,
+      ),
+    );
+    if (!mounted || result == null) return;
     setState(() {
-      _channel = channel;
-      if (!_availableTypes.contains(_type)) _type = null;
-    });
-  }
-
-  void _selectPlatform(SubscriptionPlatform? platform) {
-    setState(() {
-      _platform = platform;
-      if (!_availableTypes.contains(_type)) _type = null;
-    });
-  }
-
-  void _selectType(ItemType? type) {
-    setState(() {
-      _type = type;
+      _channel = result.channel;
+      _platform = result.platform;
+      _type = result.type;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
-    final channels = _availableChannels;
-    final types = _availableTypes;
     final mainItems = _filteredItems;
-
-    final titleParts = <String>[
-      if (_channel != null) _channel! else '全部频道',
-      _platform?.label ?? '混合',
-      if (_type != null) _type!.label,
-    ];
-    final title = _channel == null && _platform == null && _type == null
-        ? '每日新鲜事'
-        : titleParts.join(' · ');
-
+    final activeLabels = _activeFilterLabels;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              _Chip(
-                label: '全部频道',
-                selected: _channel == null,
-                accent: theme.colorScheme.primary,
-                onSelected: () => _selectChannel(null),
-              ),
-              for (final channel in channels) ...[
-                const SizedBox(width: 8),
-                _Chip(
-                  label: channel,
-                  selected: _channel == channel,
-                  accent: ReadHubTheme.channelColor(channel),
-                  onSelected: () => _selectChannel(channel),
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              _Chip(
-                label: '混合',
-                selected: _platform == null,
-                accent: theme.colorScheme.primary,
-                onSelected: () => _selectPlatform(null),
-              ),
-              for (final platform in SubscriptionPlatform.values) ...[
-                const SizedBox(width: 8),
-                _Chip(
-                  label: platform.label,
-                  selected: _platform == platform,
-                  accent: ReadHubTheme.platformColor(platform.label),
-                  onSelected: () => _selectPlatform(platform),
-                ),
-              ],
-            ],
-          ),
-        ),
-        if (types.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _Chip(
-                  label: '全部形态',
-                  selected: _type == null,
-                  accent: theme.colorScheme.secondary,
-                  onSelected: () => _selectType(null),
-                ),
-                for (final type in types) ...[
-                  const SizedBox(width: 8),
-                  _Chip(
-                    label: type.label,
-                    selected: _type == type,
-                    accent: theme.colorScheme.secondary,
-                    onSelected: () => _selectType(type),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: 20),
         Row(
           children: [
-            Flexible(
-              child: Text(
-                title,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium,
+            if (activeLabels.isNotEmpty)
+              Expanded(
+                child: Text(
+                  activeLabels.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              )
+            else
+              const Spacer(),
+            Tooltip(
+              message: '筛选',
+              child: TextButton.icon(
+                onPressed: _openFilterSheet,
+                icon: const Icon(Icons.tune_rounded, size: 18),
+                label: const Text('筛选'),
               ),
-            ),
-            const Spacer(),
-            Text(
-              '${mainItems.length}',
-              style: theme.textTheme.bodySmall?.copyWith(color: muted),
             ),
           ],
         ),
-        const SizedBox(height: 4),
         if (mainItems.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 16),
             child: Text(
               '该筛选下暂无内容。',
-              style: theme.textTheme.bodySmall?.copyWith(color: muted),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           )
         else
@@ -229,6 +169,215 @@ class _FeedMixViewState extends State<FeedMixView> {
             if (index != mainItems.length - 1) const Divider(),
           ],
       ],
+    );
+  }
+}
+
+class _FilterSheet extends StatefulWidget {
+  const _FilterSheet({
+    required this.items,
+    required this.initialChannel,
+    required this.initialPlatform,
+    required this.initialType,
+  });
+
+  final List<ReadHubItem> items;
+  final String? initialChannel;
+  final SubscriptionPlatform? initialPlatform;
+  final ItemType? initialType;
+
+  @override
+  State<_FilterSheet> createState() => _FilterSheetState();
+}
+
+class _FilterSheetState extends State<_FilterSheet> {
+  String? _channel;
+  SubscriptionPlatform? _platform;
+  ItemType? _type;
+
+  @override
+  void initState() {
+    super.initState();
+    _channel = widget.initialChannel;
+    _platform = widget.initialPlatform;
+    _type = widget.initialType;
+  }
+
+  List<String> get _channels {
+    final channels = <String>{};
+    for (final item in widget.items) {
+      final channel = item.channel.trim();
+      channels.add(channel.isEmpty ? '未分类' : channel);
+    }
+    final list = channels.toList();
+    list.sort((a, b) {
+      if (a == '未分类') return 1;
+      if (b == '未分类') return -1;
+      return a.compareTo(b);
+    });
+    return list;
+  }
+
+  List<ItemType> get _types {
+    final types = <ItemType>{};
+    for (final item in widget.items) {
+      if (_channel != null && item.channel != _channel) continue;
+      if (_platform != null && platformForItem(item) != _platform) continue;
+      types.add(item.type);
+    }
+    return ItemType.values.where(types.contains).toList(growable: false);
+  }
+
+  void _selectChannel(String? channel) {
+    setState(() {
+      _channel = channel;
+      if (!_types.contains(_type)) _type = null;
+    });
+  }
+
+  void _selectPlatform(SubscriptionPlatform? platform) {
+    setState(() {
+      _platform = platform;
+      if (!_types.contains(_type)) _type = null;
+    });
+  }
+
+  void _selectType(ItemType? type) {
+    setState(() => _type = type);
+  }
+
+  void _reset() {
+    setState(() {
+      _channel = null;
+      _platform = null;
+      _type = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final channels = _channels;
+    final types = _types;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('筛选', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 14),
+              Text(
+                '主题频道',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.1,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _Chip(
+                    label: '全部频道',
+                    selected: _channel == null,
+                    accent: theme.colorScheme.primary,
+                    onSelected: () => _selectChannel(null),
+                  ),
+                  for (final channel in channels)
+                    _Chip(
+                      label: channel,
+                      selected: _channel == channel,
+                      accent: ReadHubTheme.channelColor(channel),
+                      onSelected: () => _selectChannel(channel),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                '平台',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.1,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _Chip(
+                    label: '混合',
+                    selected: _platform == null,
+                    accent: theme.colorScheme.primary,
+                    onSelected: () => _selectPlatform(null),
+                  ),
+                  for (final platform in SubscriptionPlatform.values)
+                    _Chip(
+                      label: platform.label,
+                      selected: _platform == platform,
+                      accent: ReadHubTheme.platformColor(platform.label),
+                      onSelected: () => _selectPlatform(platform),
+                    ),
+                ],
+              ),
+              if (types.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  '内容形态',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _Chip(
+                      label: '全部形态',
+                      selected: _type == null,
+                      accent: theme.colorScheme.secondary,
+                      onSelected: () => _selectType(null),
+                    ),
+                    for (final type in types)
+                      _Chip(
+                        label: type.label,
+                        selected: _type == type,
+                        accent: theme.colorScheme.secondary,
+                        onSelected: () => _selectType(type),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  TextButton(onPressed: _reset, child: const Text('重置')),
+                  const Spacer(),
+                  FilledButton(
+                    onPressed: () => Navigator.of(context).pop(
+                      _FeedFilters(
+                        channel: _channel,
+                        platform: _platform,
+                        type: _type,
+                      ),
+                    ),
+                    child: const Text('完成'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

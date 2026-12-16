@@ -77,17 +77,15 @@ void main() {
       ).copyWith(channel: '财经'),
     ];
     // Mixed feed is chronological (newest first), not round-robin / read-based.
-    expect(
-      applyFeedFilters(items).map((e) => e.id).toList(),
-      ['a1', 'b1', 'a2'],
-    );
-    expect(
-      applyFeedFilters(
-        items,
-        channel: '科技',
-      ).map((e) => e.id).toList(),
-      ['a1', 'b1'],
-    );
+    expect(applyFeedFilters(items).map((e) => e.id).toList(), [
+      'a1',
+      'b1',
+      'a2',
+    ]);
+    expect(applyFeedFilters(items, channel: '科技').map((e) => e.id).toList(), [
+      'a1',
+      'b1',
+    ]);
     expect(
       applyFeedFilters(
         items,
@@ -145,15 +143,18 @@ void main() {
       'new1',
     ]);
     expect(
-      pickRoamItems([oldRead, oldUnread], count: 2, now: now, random: Random(1))
-          .map((e) => e.id)
-          .toSet(),
+      pickRoamItems(
+        [oldRead, oldUnread],
+        count: 2,
+        now: now,
+        random: Random(1),
+      ).map((e) => e.id).toSet(),
       {'old-read', 'old-unread'},
     );
     expect(pickRoamItems(const [], now: now), isEmpty);
   });
 
-  testWidgets('home feed filters by platform/type and shows fresh-news title', (
+  testWidgets('home feed filters through right-aligned filter sheet', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 1200);
@@ -196,23 +197,31 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('每日新鲜事'), findsOneWidget);
+    // Filters are collapsed behind a single button instead of taking 3 rows.
+    expect(find.byTooltip('筛选'), findsOneWidget);
     expect(find.text('随机漫游'), findsNothing);
     expect(find.text('换一批'), findsNothing);
-    expect(find.text('混合'), findsOneWidget);
+    expect(find.text('混合'), findsNothing);
 
-    await tester.tap(
-      find.descendant(
-        of: find.byType(ChoiceChip),
-        matching: find.text('知乎'),
-      ),
-    );
+    await tester.tap(find.byTooltip('筛选'));
+    await tester.pumpAndSettle();
+    expect(find.text('主题频道'), findsOneWidget);
+    expect(find.text('平台'), findsOneWidget);
+    expect(find.text('内容形态'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, '知乎'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(find.text('知乎回答标题'), findsOneWidget);
     expect(find.text('知乎想法标题'), findsOneWidget);
     expect(find.text('B站视频标题'), findsNothing);
 
+    await tester.tap(find.byTooltip('筛选'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, '回答'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(find.text('知乎回答标题'), findsOneWidget);
     expect(find.text('知乎想法标题'), findsNothing);
@@ -221,7 +230,7 @@ void main() {
   testWidgets('topic channel is the primary filter, platform is secondary', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.physicalSize = const Size(390, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -261,33 +270,25 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('全部频道'), findsOneWidget);
-    expect(find.text('全部频道'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(ChoiceChip),
-        matching: find.text('科技'),
-      ),
-      findsOneWidget,
-    );
+    await tester.tap(find.byTooltip('筛选'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ChoiceChip, '全部频道'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, '科技'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, '财经'), findsOneWidget);
 
-    await tester.tap(
-      find.descendant(
-        of: find.byType(ChoiceChip),
-        matching: find.text('科技'),
-      ),
-    );
+    await tester.tap(find.widgetWithText(ChoiceChip, '科技'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(find.text('科技知乎文章'), findsOneWidget);
     expect(find.text('科技B站视频'), findsOneWidget);
     expect(find.text('财经知乎想法'), findsNothing);
 
-    await tester.tap(
-      find.descendant(
-        of: find.byType(ChoiceChip),
-        matching: find.text('B站'),
-      ),
-    );
+    await tester.tap(find.byTooltip('筛选'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'B站'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(find.text('科技B站视频'), findsOneWidget);
     expect(find.text('科技知乎文章'), findsNothing);

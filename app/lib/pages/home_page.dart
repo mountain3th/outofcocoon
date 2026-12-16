@@ -324,7 +324,7 @@ class _Header extends StatelessWidget {
     } else if (itemCount == 0) {
       title = '还没有内容';
     } else {
-      title = '$itemCount 条内容';
+      title = '每日新鲜事';
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -335,13 +335,6 @@ class _Header extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(title, style: theme.textTheme.headlineSmall),
-        if (status != null) ...[
-          const SizedBox(height: 6),
-          Text(
-            '${status.feeds.length} 位作者 · 最近同步 ${relativeTime(status.lastIngestAt)}',
-            style: theme.textTheme.bodySmall?.copyWith(color: muted),
-          ),
-        ],
       ],
     );
   }
@@ -431,9 +424,6 @@ class _LocalHomeView extends StatelessWidget {
     final allItems = local.items;
     final items = state.visibleItems(allItems);
     final refreshing = state.localRefreshing;
-    final enabledCount = local.subscriptions
-        .where((subscription) => subscription.enabled)
-        .length;
     final errors = [
       if (state.localError != null) state.localError!,
       ...local.errors,
@@ -443,7 +433,7 @@ class _LocalHomeView extends StatelessWidget {
         ? (allItems.isNotEmpty
               ? '内容已隐藏'
               : (refreshing ? '正在抓取本地内容' : '还没有本地内容'))
-        : '本地 ${items.length} 条内容';
+        : '每日新鲜事';
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -470,16 +460,6 @@ class _LocalHomeView extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(title, style: theme.textTheme.headlineSmall),
-                  const SizedBox(height: 6),
-                  Text(
-                    '$enabledCount 个订阅 · 最近同步 ${local.lastSyncAt == null ? '尚未同步' : relativeTime(local.lastSyncAt)}',
-                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '本地模式：内容直接抓取自手机网络，未连接后端。',
-                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                  ),
                   if (errors.isNotEmpty) ...[
                     const SizedBox(height: 14),
                     for (final error in errors.take(3))
