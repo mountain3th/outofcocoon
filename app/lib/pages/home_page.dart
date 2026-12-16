@@ -22,7 +22,7 @@ class _HomePageState extends State<HomePage> {
   final _feedFilterState = FeedFilterState();
   final _scrollController = ScrollController();
   bool _showBackToTop = false;
-  bool _filterHeaderVisible = true;
+  final _filterHeaderVisible = ValueNotifier<bool>(true);
   double _lastScrollOffset = 0;
   double _scrollDirectionDelta = 0;
 
@@ -36,6 +36,7 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _filterHeaderVisible.dispose();
     super.dispose();
   }
 
@@ -43,7 +44,7 @@ class _HomePageState extends State<HomePage> {
     if (!_scrollController.hasClients) return;
     final offset = _scrollController.offset;
     final showBackToTop = offset > 400;
-    var nextHeaderVisible = _filterHeaderVisible;
+    var nextHeaderVisible = _filterHeaderVisible.value;
     final delta = offset - _lastScrollOffset;
     _lastScrollOffset = offset;
     if (offset <= 24) {
@@ -63,14 +64,12 @@ class _HomePageState extends State<HomePage> {
         _scrollDirectionDelta = 0;
       }
     }
-    if (showBackToTop == _showBackToTop &&
-        nextHeaderVisible == _filterHeaderVisible) {
-      return;
+    if (nextHeaderVisible != _filterHeaderVisible.value) {
+      _filterHeaderVisible.value = nextHeaderVisible;
     }
-    setState(() {
-      _showBackToTop = showBackToTop;
-      _filterHeaderVisible = nextHeaderVisible;
-    });
+    if (showBackToTop != _showBackToTop) {
+      setState(() => _showBackToTop = showBackToTop);
+    }
   }
 
   void _scrollToTop() {
@@ -306,7 +305,7 @@ class _LocalHomeView extends StatelessWidget {
   final AppState state;
   final ScrollController scrollController;
   final bool showBackToTop;
-  final bool headerVisible;
+  final ValueNotifier<bool> headerVisible;
   final VoidCallback onBackToTop;
   final Future<void> Function() onRefresh;
   final VoidCallback onSearch;
@@ -332,6 +331,48 @@ class _LocalHomeView extends StatelessWidget {
       if (state.localError != null) state.localError!,
       ...local.errors,
     ];
+    final emptyState = Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            allItems.isNotEmpty
+                ? '当前条目被「不感兴趣」或「屏蔽来源」隐藏，可在 设置 → 内容偏好 恢复。'
+                : local.subscriptions.isEmpty
+                ? '还没有本地订阅。可在「设置 → 订阅」的推荐源里一键添加常用源，或手动添加自己的订阅；需要登录的平台请先在「抓取凭证」登录。'
+                : '点击下方按钮开始抓取。知乎/B站需要先在设置里的「抓取凭证」完成登录；想法和 RSS 可以直接抓取。',
+            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+          ),
+          const SizedBox(height: 20),
+          if (local.subscriptions.isNotEmpty) ...[
+            FilledButton(
+              onPressed: () {
+                onRefresh();
+              },
+              child: const Text('立即抓取'),
+            ),
+            const SizedBox(height: 6),
+            TextButton(
+              onPressed: onOpenSubscriptions,
+              child: const Text('管理订阅'),
+            ),
+          ] else ...[
+            FilledButton(
+              onPressed: onOpenSubscriptions,
+              child: const Text('添加推荐源'),
+            ),
+            const SizedBox(height: 6),
+            TextButton(
+              onPressed: onOpenSubscriptions,
+              child: const Text('管理订阅'),
+            ),
+          ],
+          const SizedBox(height: 6),
+          TextButton(onPressed: onSettings, child: const Text('抓取凭证设置')),
+        ],
+      ),
+    );
     return Scaffold(
       floatingActionButton: showBackToTop
           ? BackToTopButton(onPressed: onBackToTop)
@@ -354,121 +395,170 @@ class _LocalHomeView extends StatelessWidget {
                     onSettings: onSettings,
                   ),
                 ),
-                if (items.isNotEmpty)
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 180),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.topCenter,
-                    child: headerVisible
-                        ? Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 6, 24, 4),
-                            child: FeedFilterHeader(
-                              items: items,
-                              filters: filterState,
-                              onPlatformChanged: onPlatformFilterChanged,
-                            ),
-                          )
-                        : const SizedBox(width: double.infinity),
-                  ),
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: onRefresh,
-                    child: ListView(
-                      controller: scrollController,
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(24, 4, 24, 56),
+                if (items.isNotEmpty && errors.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 4, 24, 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (errors.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          for (final error in errors.take(3))
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: Text(
-                                error,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.error,
-                                ),
+                        for (final error in errors.take(3))
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Text(
+                              error,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.error,
                               ),
                             ),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton(
-                              onPressed: onSettings,
-                              child: const Text('检查抓取凭证'),
-                            ),
                           ),
-                        ],
-                        if (refreshing && items.isEmpty)
-                          const _LoadingLine(loading: true)
-                        else if (items.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 32),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  allItems.isNotEmpty
-                                      ? '当前条目被「不感兴趣」或「屏蔽来源」隐藏，可在 设置 → 内容偏好 恢复。'
-                                      : local.subscriptions.isEmpty
-                                      ? '还没有本地订阅。可在「设置 → 订阅」的推荐源里一键添加常用源，或手动添加自己的订阅；需要登录的平台请先在「抓取凭证」登录。'
-                                      : '点击下方按钮开始抓取。知乎/B站需要先在设置里的「抓取凭证」完成登录；想法和 RSS 可以直接抓取。',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: muted,
-                                  ),
-                                ),
-                                const SizedBox(height: 20),
-                                if (local.subscriptions.isNotEmpty) ...[
-                                  FilledButton(
-                                    onPressed: () {
-                                      onRefresh();
-                                    },
-                                    child: const Text('立即抓取'),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  TextButton(
-                                    onPressed: onOpenSubscriptions,
-                                    child: const Text('管理订阅'),
-                                  ),
-                                ] else ...[
-                                  FilledButton(
-                                    onPressed: onOpenSubscriptions,
-                                    child: const Text('添加推荐源'),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  TextButton(
-                                    onPressed: onOpenSubscriptions,
-                                    child: const Text('管理订阅'),
-                                  ),
-                                ],
-                                const SizedBox(height: 6),
-                                TextButton(
-                                  onPressed: onSettings,
-                                  child: const Text('抓取凭证设置'),
-                                ),
-                              ],
-                            ),
-                          )
-                        else ...[
-                          if (refreshing)
-                            const Padding(
-                              padding: EdgeInsets.only(top: 4, bottom: 4),
-                              child: LinearProgressIndicator(minHeight: 2),
-                            ),
-                          const SizedBox(height: 4),
-                          FeedMixView(
-                            items: items,
-                            showHeader: false,
-                            readIds: state.readIds,
-                            onOpenItem: onOpenItem,
-                            onDismissItem: onDismissItem,
-                            onBlockSource: onBlockSource,
-                            onPlatformFilterChanged: onPlatformFilterChanged,
-                            filterState: filterState,
-                            scrollController: scrollController,
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: onSettings,
+                            child: const Text('检查抓取凭证'),
                           ),
-                        ],
+                        ),
                       ],
                     ),
+                  ),
+                Expanded(
+                  child: Stack(
+                    clipBehavior: Clip.hardEdge,
+                    children: [
+                      Positioned.fill(
+                        child: items.isNotEmpty
+                            ? RefreshIndicator(
+                                onRefresh: onRefresh,
+                                child: FeedMixView(
+                                  items: items,
+                                  showHeader: false,
+                                  standaloneScroll: true,
+                                  listPadding: const EdgeInsets.fromLTRB(
+                                    24,
+                                    56,
+                                    24,
+                                    56,
+                                  ),
+                                  readIds: state.readIds,
+                                  onOpenItem: onOpenItem,
+                                  onDismissItem: onDismissItem,
+                                  onBlockSource: onBlockSource,
+                                  onPlatformFilterChanged:
+                                      onPlatformFilterChanged,
+                                  filterState: filterState,
+                                  scrollController: scrollController,
+                                ),
+                              )
+                            : RefreshIndicator(
+                                onRefresh: onRefresh,
+                                child: ListView(
+                                  controller: scrollController,
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    24,
+                                    6,
+                                    24,
+                                    56,
+                                  ),
+                                  children: [
+                                    if (errors.isNotEmpty) ...[
+                                      for (final error in errors.take(3))
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            bottom: 4,
+                                          ),
+                                          child: Text(
+                                            error,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      theme.colorScheme.error,
+                                                ),
+                                          ),
+                                        ),
+                                      Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: TextButton(
+                                          onPressed: onSettings,
+                                          child: const Text('检查抓取凭证'),
+                                        ),
+                                      ),
+                                    ],
+                                    if (refreshing)
+                                      const _LoadingLine(loading: true)
+                                    else
+                                      emptyState,
+                                  ],
+                                ),
+                              ),
+                      ),
+                      if (items.isNotEmpty && refreshing)
+                        const Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: LinearProgressIndicator(minHeight: 2),
+                        ),
+                      if (items.isNotEmpty)
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: RepaintBoundary(
+                            child: ValueListenableBuilder<bool>(
+                              valueListenable: headerVisible,
+                              builder: (context, visible, _) {
+                                return IgnorePointer(
+                                  ignoring: !visible,
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 180),
+                                    switchInCurve: Curves.easeOutCubic,
+                                    switchOutCurve: Curves.easeInCubic,
+                                    transitionBuilder: (child, animation) {
+                                      final tween = Tween<Offset>(
+                                        begin: const Offset(0, -1),
+                                        end: Offset.zero,
+                                      );
+                                      return SlideTransition(
+                                        position: tween.animate(animation),
+                                        child: child,
+                                      );
+                                    },
+                                    child: visible
+                                        ? Material(
+                                            key: const ValueKey(
+                                              'filter-header-visible',
+                                            ),
+                                            color: theme.colorScheme.surface,
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.fromLTRB(
+                                                    24,
+                                                    6,
+                                                    24,
+                                                    8,
+                                                  ),
+                                              child: FeedFilterHeader(
+                                                items: items,
+                                                filters: filterState,
+                                                onPlatformChanged:
+                                                    onPlatformFilterChanged,
+                                              ),
+                                            ),
+                                          )
+                                        : const SizedBox.shrink(
+                                            key: ValueKey(
+                                              'filter-header-hidden',
+                                            ),
+                                          ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ],

@@ -105,7 +105,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byTooltip('筛选'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('第 0 条')).dy, lessThan(0));
+    expect(find.text('第 0 条'), findsNothing);
 
     await tester.tap(find.byTooltip('回到顶部'));
     await tester.pumpAndSettle();

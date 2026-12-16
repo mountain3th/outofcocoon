@@ -258,18 +258,6 @@ class FeedFilterHeader extends StatelessWidget {
                 ),
               ],
             ),
-            if (activeLabels.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  activeLabels.join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-              ),
           ],
         );
       },
@@ -292,6 +280,8 @@ class FeedMixView extends StatefulWidget {
     this.scrollController,
     this.pageSize = 20,
     this.showHeader = true,
+    this.standaloneScroll = false,
+    this.listPadding = EdgeInsets.zero,
   });
 
   final List<ReadHubItem> items;
@@ -304,6 +294,8 @@ class FeedMixView extends StatefulWidget {
   final ScrollController? scrollController;
   final int pageSize;
   final bool showHeader;
+  final bool standaloneScroll;
+  final EdgeInsetsGeometry listPadding;
 
   @override
   State<FeedMixView> createState() => _FeedMixViewState();
@@ -556,38 +548,48 @@ class _FeedMixViewState extends State<FeedMixView> {
         ),
       );
     }
+    final content = <Widget>[
+      if (widget.showHeader)
+        AnimatedSize(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: _headerVisible
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: FeedFilterHeader(
+                    items: widget.items,
+                    filters: _filters,
+                    onPlatformChanged: widget.onPlatformFilterChanged,
+                  ),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+      if (filteredItems.isEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Text(
+            '该筛选下暂无内容。',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        )
+      else
+        ...feedChildren,
+    ];
+    if (widget.standaloneScroll) {
+      return ListView.builder(
+        controller: widget.scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: widget.listPadding,
+        itemCount: content.length,
+        itemBuilder: (context, index) => content[index],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (widget.showHeader)
-          AnimatedSize(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: _headerVisible
-                ? Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: FeedFilterHeader(
-                      items: widget.items,
-                      filters: _filters,
-                      onPlatformChanged: widget.onPlatformFilterChanged,
-                    ),
-                  )
-                : const SizedBox(width: double.infinity),
-          ),
-        if (filteredItems.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Text(
-              '该筛选下暂无内容。',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          )
-        else
-          ...feedChildren,
-      ],
+      children: content,
     );
   }
 }
