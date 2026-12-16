@@ -2,9 +2,9 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:readhub/core/feed_mix.dart';
-import 'package:readhub/data/models.dart';
-import 'package:readhub/widgets/feed_mix_view.dart';
+import 'package:out_of_cocoon/core/feed_mix.dart';
+import 'package:out_of_cocoon/data/models.dart';
+import 'package:out_of_cocoon/widgets/feed_mix_view.dart';
 
 ReadHubItem item({
   required String id,

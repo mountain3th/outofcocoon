@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.readhub" "\0"
-            VALUE "FileDescription", "ReadHub" "\0"
+            VALUE "CompanyName", "OutOfCocoon" "\0"
+            VALUE "FileDescription", "OutOfCocoon" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "readhub" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.readhub. All rights reserved." "\0"
-            VALUE "OriginalFilename", "readhub.exe" "\0"
-            VALUE "ProductName", "ReadHub" "\0"
+            VALUE "InternalName", "outofcocoon" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 OutOfCocoon. All rights reserved." "\0"
+            VALUE "OriginalFilename", "outofcocoon.exe" "\0"
+            VALUE "ProductName", "OutOfCocoon" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

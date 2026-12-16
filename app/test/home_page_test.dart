@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:readhub/app.dart';
-import 'package:readhub/data/app_state.dart';
+import 'package:out_of_cocoon/app.dart';
+import 'package:out_of_cocoon/data/app_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

@@ -16,7 +16,7 @@ class ReadHubApp extends StatelessWidget {
       animation: state,
       builder: (context, _) {
         return MaterialApp(
-          title: 'ReadHub',
+          title: 'OutOfCocoon · 茧外',
           debugShowCheckedModeBanner: false,
           theme: ReadHubTheme.light(),
           darkTheme: ReadHubTheme.dark(),

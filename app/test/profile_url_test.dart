@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:readhub/core/profile_url.dart';
-import 'package:readhub/data/models.dart';
+import 'package:out_of_cocoon/core/profile_url.dart';
+import 'package:out_of_cocoon/data/models.dart';
 
 void main() {
   test('detects Zhihu and Bilibili profile URLs', () {

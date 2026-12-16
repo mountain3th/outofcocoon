@@ -1,6 +1,6 @@
 # Android 发布
 
-ReadHub 的 Android 包名是 `com.readhub.readhub`，发布产物为 AAB（Google Play）和可选 APK（侧载测试）。
+OutOfCocoon 的 Android 包名是 `com.outofcocoon.app`，发布产物为 AAB（Google Play）和可选 APK（侧载测试）。
 
 当前构建链：Flutter 3.50.3、Gradle 9.5.0、AGP 9.3.1、Kotlin 2.4.20、compileSdk 36。
 
@@ -76,7 +76,7 @@ flutter build apk --release --split-per-abi
 
 ## 5. 上传 Google Play
 
-1. Play Console 创建应用，包名填 `com.readhub.readhub`。
+1. Play Console 创建应用，包名填 `com.outofcocoon.app`。
 2. 开启 **Play App Signing**，上传密钥只用于上传 AAB。
 3. 上传 `app-release.aab`，先走 Internal testing。
 4. 补齐商店资料、内容分级、数据安全表单、隐私政策。
@@ -101,4 +101,4 @@ flutter build apk --release --split-per-abi
 - `flutter build appbundle --release` 成功，且 `jarsigner -verify` / Play Console 显示证书不是 debug。
 - 版本号已递增。
 - 上传密钥和密码已备份。
-- 隐私政策与实际采集内容一致（ReadHub 只读取自己的服务端 API）。
+- 隐私政策与实际采集内容一致（OutOfCocoon 只读取自己的服务端 API）。

@@ -202,7 +202,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                     const SizedBox(height: 32),
                     Text(
-                      '由 ReadHub 后端定时采集',
+                      '由后端定时采集',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
@@ -236,7 +236,7 @@ class _TopBar extends StatelessWidget {
     return Row(
       children: [
         Text(
-          'ReadHub',
+          '茧外',
           style: Theme.of(context).textTheme.titleLarge
               ?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.3),
         ),

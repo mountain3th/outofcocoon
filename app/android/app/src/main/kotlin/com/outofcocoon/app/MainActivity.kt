@@ -1,4 +1,4 @@
-package com.readhub.readhub
+package com.outofcocoon.app
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:readhub/core/format.dart';
+import 'package:out_of_cocoon/core/format.dart';
 
 void main() {
   final now = DateTime(2026, 12, 13, 20, 30);

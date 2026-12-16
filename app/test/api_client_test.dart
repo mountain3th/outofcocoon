@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:readhub/data/api_client.dart';
-import 'package:readhub/data/models.dart';
+import 'package:out_of_cocoon/data/api_client.dart';
+import 'package:out_of_cocoon/data/models.dart';
 
 void main() {
   test(

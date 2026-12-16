@@ -1,6 +1,6 @@
-# ReadHub Flutter 客户端
+# OutOfCocoon（茧外）Flutter 客户端
 
-一个用 Flutter 写的 ReadHub 跨平台客户端：手机、平板、桌面和浏览器共用同一套界面。它支持不连后端的本地抓取/浏览模式，也可以连接可选的 ReadHub HTTP API；展示已采集条目并支持直接打开原文。
+一个用 Flutter 写的 OutOfCocoon（茧外）跨平台客户端：手机、平板、桌面和浏览器共用同一套界面。它支持不连后端的本地抓取/浏览模式，也可以连接可选的 ReadHub HTTP API；展示已采集条目并支持直接打开原文。
 
 ## 功能
 

@@ -3,15 +3,15 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:readhub/core/profile_url.dart';
-import 'package:readhub/data/app_state.dart';
-import 'package:readhub/data/local_fetch/local_feed_store.dart';
-import 'package:readhub/data/local_fetch/local_http.dart';
-import 'package:readhub/data/local_fetch/local_item_mapper.dart';
-import 'package:readhub/data/local_fetch/local_models.dart';
-import 'package:readhub/data/local_fetch/local_subscription_name.dart';
-import 'package:readhub/data/local_fetch/local_zhihu.dart';
-import 'package:readhub/data/models.dart';
+import 'package:out_of_cocoon/core/profile_url.dart';
+import 'package:out_of_cocoon/data/app_state.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_feed_store.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_http.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_item_mapper.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_models.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_subscription_name.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_zhihu.dart';
+import 'package:out_of_cocoon/data/models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

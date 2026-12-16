@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:readhub/core/cookie_utils.dart';
-import 'package:readhub/data/cookie_validator.dart';
+import 'package:out_of_cocoon/core/cookie_utils.dart';
+import 'package:out_of_cocoon/data/cookie_validator.dart';
 
 void main() {
   test('parseCookieHeader keeps equals signs inside values', () {

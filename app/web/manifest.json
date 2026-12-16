@@ -1,11 +1,11 @@
 {
-    "name": "ReadHub",
-    "short_name": "ReadHub",
+    "name": "OutOfCocoon · 茧外",
+    "short_name": "茧外",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F7F3EA",
     "theme_color": "#1D6A52",
-    "description": "ReadHub 跨平台客户端：每天汇总知乎作者动态。",
+    "description": "OutOfCocoon 茧外：本地优先的跨平台信息源聚合客户端。",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [

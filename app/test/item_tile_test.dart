@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:readhub/core/theme.dart';
-import 'package:readhub/data/models.dart';
-import 'package:readhub/widgets/item_tile.dart';
+import 'package:out_of_cocoon/core/theme.dart';
+import 'package:out_of_cocoon/data/models.dart';
+import 'package:out_of_cocoon/widgets/item_tile.dart';
 
 void main() {
   testWidgets('item tile renders the minimal metadata, title and excerpt', (

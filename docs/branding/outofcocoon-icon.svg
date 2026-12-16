@@ -1,0 +1,64 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- 浅色温润白底（中心纯白，保证正片叠底色彩最透亮） -->
+    <radialGradient id="bgB_Light" cx="52%" cy="46%" r="72%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#EDF2F7"/>
+    </radialGradient>
+
+    <!-- 暗示“茧”的银灰渐隐弧线 -->
+    <linearGradient id="cocoonHintLight1" x1="15%" y1="45%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#94A3B8" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#64748B" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#94A3B8" stop-opacity="0.08"/>
+    </linearGradient>
+    <linearGradient id="cocoonHintLight2" x1="25%" y1="90%" x2="85%" y2="45%">
+      <stop offset="0%" stop-color="#94A3B8" stop-opacity="0.08"/>
+      <stop offset="50%" stop-color="#64748B" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#94A3B8" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 浅色圆角底板 + 极细外轮廓 -->
+  <rect width="512" height="512" rx="115" fill="url(#bgB_Light)"/>
+  <rect x="1" y="1" width="510" height="510" rx="114" stroke="#E2E8F0" stroke-width="2"/>
+
+  <!-- 隐喻层：若有若无的浅灰破茧弧线（向右上角敞开） -->
+  <g>
+    <!-- 左下弧线 -->
+    <path d="M98 286 C86 368, 138 432, 224 440"
+          stroke="url(#cocoonHintLight1)" stroke-width="7" stroke-linecap="round"/>
+    <!-- 右下弧线（底部留出微妙裂口） -->
+    <path d="M254 440 C340 434, 404 374, 412 298"
+          stroke="url(#cocoonHintLight2)" stroke-width="5" stroke-linecap="round"/>
+    <!-- 内层极细残影线 -->
+    <path d="M126 352 C142 396, 180 418, 228 422"
+          stroke="#94A3B8" stroke-opacity="0.28" stroke-width="2" stroke-linecap="round"/>
+  </g>
+
+  <!-- 主体：放大居中的彩色透光亚克力蝴蝶（正片叠底叠色） -->
+  <g transform="translate(262, 246) rotate(14) translate(-256, -242)">
+
+    <!-- 左翼（每一块都使用 multiply，交叠处自动混出新色） -->
+    <rect x="100" y="122" width="104" height="104" rx="28" fill="#FF4D8D" fill-opacity="0.78" style="mix-blend-mode: multiply;"/>
+    <rect x="156" y="96"  width="88"  height="88"  rx="24" fill="#FACC15" fill-opacity="0.82" style="mix-blend-mode: multiply;"/>
+    <rect x="118" y="188" width="120" height="80"  rx="24" fill="#8B5CF6" fill-opacity="0.75" style="mix-blend-mode: multiply;"/>
+    <rect x="178" y="160" width="70"  height="94"  rx="22" fill="#22D3EE" fill-opacity="0.78" style="mix-blend-mode: multiply;"/>
+    <rect x="142" y="252" width="94"  height="82"  rx="24" fill="#34D399" fill-opacity="0.78" style="mix-blend-mode: multiply;"/>
+    <rect x="170" y="302" width="68"  height="68"  rx="22" fill="#38BDF8" fill-opacity="0.75" style="mix-blend-mode: multiply;"/>
+
+    <!-- 右翼（与左翼错位色彩，呈现多平台碰撞融合感） -->
+    <rect x="308" y="122" width="104" height="104" rx="28" fill="#38BDF8" fill-opacity="0.78" style="mix-blend-mode: multiply;"/>
+    <rect x="268" y="96"  width="88"  height="88"  rx="24" fill="#34D399" fill-opacity="0.80" style="mix-blend-mode: multiply;"/>
+    <rect x="274" y="188" width="120" height="80"  rx="24" fill="#FB7185" fill-opacity="0.78" style="mix-blend-mode: multiply;"/>
+    <rect x="264" y="160" width="70"  height="94"  rx="22" fill="#FACC15" fill-opacity="0.82" style="mix-blend-mode: multiply;"/>
+    <rect x="276" y="252" width="94"  height="82"  rx="24" fill="#FB923C" fill-opacity="0.80" style="mix-blend-mode: multiply;"/>
+    <rect x="274" y="302" width="68"  height="68"  rx="22" fill="#A78BFA" fill-opacity="0.76" style="mix-blend-mode: multiply;"/>
+
+    <!-- 蝴蝶躯干与触角（深炭黑实色，稳住浅色版主体轮廓） -->
+    <rect x="249" y="168" width="14" height="172" rx="7" fill="#0F172A"/>
+    <path d="M252 170 C246 146, 236 136, 224 128" stroke="#475569" stroke-width="5" stroke-linecap="round"/>
+    <path d="M260 170 C266 146, 276 136, 288 128" stroke="#475569" stroke-width="5" stroke-linecap="round"/>
+  </g>
+</svg>

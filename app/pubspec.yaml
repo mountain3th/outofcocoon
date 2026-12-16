@@ -1,5 +1,5 @@
-name: readhub
-description: ReadHub 的跨平台客户端，用 Flutter 浏览每日知乎摘要与条目。
+name: out_of_cocoon
+description: OutOfCocoon（茧外）的跨平台客户端，用 Flutter 聚合与浏览信息源。
 publish_to: "none"
 version: 0.1.3+4
 

@@ -57,7 +57,7 @@ class ReadHubApi {
     } on ApiException {
       rethrow;
     } catch (error) {
-      throw ApiException('无法连接 ReadHub：${_shortError(error)}');
+      throw ApiException('无法连接服务：${_shortError(error)}');
     }
   }
 
