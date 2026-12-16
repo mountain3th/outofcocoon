@@ -922,17 +922,16 @@ class BilibiliClient {
 
   // ---- article (opus) ---------------------------------------------------
 
-  String? _extractOpusContent(String html) {
+  String? _extractDivByClass(String html, String className) {
     final openRe = RegExp(r'<div\b[^>]*>', caseSensitive: false);
     final tokenRe = RegExp(r'<div\b[^>]*>|</div>', caseSensitive: false);
+    final classRe = RegExp(r'class\s*=\s*"([^"]*)"', caseSensitive: false);
     for (final m in openRe.allMatches(html)) {
       final tag = m.group(0)!;
-      if (!RegExp(
-        r'class\s*=\s*"[^"]*opus-module-content',
-        caseSensitive: false,
-      ).hasMatch(tag)) {
-        continue;
-      }
+      final classMatch = classRe.firstMatch(tag);
+      if (classMatch == null) continue;
+      final classes = classMatch.group(1)!.trim().split(RegExp(r'\s+'));
+      if (!classes.contains(className)) continue;
       final contentStart = m.end;
       var depth = 1;
       for (final t in tokenRe.allMatches(html, contentStart)) {
@@ -947,6 +946,16 @@ class BilibiliClient {
       return html.substring(contentStart).trim();
     }
     return null;
+  }
+
+  String? _extractOpusContent(String html) =>
+      _extractDivByClass(html, 'opus-module-content');
+
+  String? _extractOpusTitle(String html) {
+    final raw = _extractDivByClass(html, 'opus-module-title');
+    if (raw == null) return null;
+    final text = normalizeWhitespace(stripHtml(raw));
+    return text.isEmpty ? null : text;
   }
 
   DateTime? _extractOpusPubDate(String html) {
@@ -1024,8 +1033,9 @@ class BilibiliClient {
       final jump = item['jump_url']?.toString() ?? '';
       final url = _normalizeBilibiliArticleUrl(jump);
       if (url == null) continue;
-      final title = item['content']?.toString() ?? '';
-      String content = title;
+      final feedContent = item['content']?.toString() ?? '';
+      var title = feedContent;
+      String content = feedContent;
       DateTime? published;
       try {
         final resp = await http.get(
@@ -1039,7 +1049,9 @@ class BilibiliClient {
         );
         pageStatuses.add(resp.status);
         if (resp.status >= 200 && resp.status < 300) {
-          content = _extractOpusContent(resp.body) ?? title;
+          final pageTitle = _extractOpusTitle(resp.body);
+          if (pageTitle != null && pageTitle.isNotEmpty) title = pageTitle;
+          content = _extractOpusContent(resp.body) ?? feedContent;
           published = _extractOpusPubDate(resp.body);
         }
       } catch (_) {
@@ -1087,5 +1099,43 @@ class BilibiliClient {
     } catch (_) {
       return null;
     }
+  }
+}
+
+/// Fetches and extracts a Bilibili opus (图文) page on demand, e.g. for old
+/// locally cached items that were stored before full content was kept.
+Future<({String? title, String? content})?> fetchBilibiliOpusDetails(
+  String url, {
+  DirectHttp? http,
+}) async {
+  final ownsHttp = http == null;
+  final client = http ?? DirectHttp();
+  try {
+    if (Uri.tryParse(url) == null) return null;
+    final resp = await client.get(
+      url,
+      headers: {
+        'User-Agent': bilibiliUserAgent,
+        'Referer': 'https://www.bilibili.com/',
+        'Accept':
+            'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      },
+    );
+    if (resp.status < 200 || resp.status >= 300) return null;
+    final extractor = BilibiliClient(http: client, configuredCookies: const {});
+    final rawTitle = extractor._extractOpusTitle(resp.body);
+    final rawContent = extractor._extractOpusContent(resp.body);
+    final title = rawTitle == null ? null : normalizeWhitespace(rawTitle);
+    final content = rawContent == null
+        ? null
+        : normalizeWhitespace(stripHtml(rawContent));
+    return (
+      title: title == null || title.isEmpty ? null : title,
+      content: content == null || content.isEmpty ? null : content,
+    );
+  } catch (_) {
+    return null;
+  } finally {
+    if (ownsHttp) client.close();
   }
 }

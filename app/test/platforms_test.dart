@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:out_of_cocoon/core/cookie_utils.dart';
 import 'package:out_of_cocoon/core/profile_url.dart';
 import 'package:out_of_cocoon/data/cookie_validator.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_bilibili.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_douban.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_http.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_item_mapper.dart';
@@ -301,5 +302,24 @@ void main() {
       ),
     );
     expect(bad.valid, isFalse);
+  });
+
+  test('bilibili opus helper extracts separate title and body', () async {
+    final details = await fetchBilibiliOpusDetails(
+      'https://www.bilibili.com/opus/1277898687816663057',
+      http: DirectHttp(
+        client: MockClient((request) async {
+          return http.Response(
+            '<html><body><div class="opus-module-title"><div class="opus-module-title__inner">图文标题</div></div>'
+            '<div class="opus-module-content opus-paragraph-children"><p>图文正文完整内容</p></div></body></html>',
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }),
+      ),
+    );
+    expect(details, isNotNull);
+    expect(details!.title, '图文标题');
+    expect(details.content, '图文正文完整内容');
   });
 }

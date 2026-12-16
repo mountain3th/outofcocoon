@@ -34,4 +34,31 @@ void main() {
     expect(find.text('如何看待 2026 年 12 月 14 日 A 股行情？'), findsOneWidget);
     expect(find.textContaining('周四大跳水'), findsOneWidget);
   });
+
+  testWidgets('item tile hides an excerpt that just repeats the title', (
+    tester,
+  ) async {
+    const title = '这是一条很长的微博内容标题，用来测试重复摘要不会显示两遍。';
+    const excerpt = '这是一条很长的微博内容标题，用来测试重复摘要不会显示两遍。后面还有更多内容。';
+    final item = ReadHubItem(
+      id: 'dup',
+      title: title,
+      url: 'https://m.weibo.cn/detail/2',
+      type: ItemType.dynamic,
+      author: '微博作者',
+      source: '微博作者',
+      excerpt: excerpt,
+      content: excerpt,
+      publishedAt: DateTime(2026, 12, 16, 10),
+      firstSeenAt: DateTime(2026, 12, 16, 10),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ReadHubTheme.light(),
+        home: Scaffold(body: ItemTile(item: item)),
+      ),
+    );
+    expect(find.text(title), findsOneWidget);
+    expect(find.textContaining('后面还有更多内容'), findsNothing);
+  });
 }

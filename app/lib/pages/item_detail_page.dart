@@ -3,22 +3,69 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/format.dart';
 import '../core/theme.dart';
+import '../core/text_match.dart';
+import '../data/local_fetch/local_bilibili.dart';
 import '../data/models.dart';
 
-class ItemDetailPage extends StatelessWidget {
+class ItemDetailPage extends StatefulWidget {
   const ItemDetailPage({super.key, required this.item});
 
   final ReadHubItem item;
 
-  Future<void> _openOriginal(BuildContext context) async {
-    final uri = Uri.tryParse(item.url);
+  @override
+  State<ItemDetailPage> createState() => _ItemDetailPageState();
+}
+
+class _ItemDetailPageState extends State<ItemDetailPage> {
+  String? _content;
+  late String _title;
+  bool _loadingContent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _content = widget.item.content;
+    _title = widget.item.title;
+    final missingContent = _content == null || _content!.trim().isEmpty;
+    if (missingContent && _isBilibiliOpus(widget.item.url)) {
+      _loadingContent = true;
+      _loadBilibiliContent();
+    }
+  }
+
+  bool _isBilibiliOpus(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    final host = uri.host.toLowerCase();
+    return (host == 'bilibili.com' || host.endsWith('.bilibili.com')) &&
+        uri.path.startsWith('/opus/');
+  }
+
+  Future<void> _loadBilibiliContent() async {
+    final details = await fetchBilibiliOpusDetails(widget.item.url);
+    if (!mounted) return;
+    setState(() {
+      _loadingContent = false;
+      if (details != null) {
+        if (details.content != null && details.content!.isNotEmpty) {
+          _content = details.content;
+        }
+        if (details.title != null && details.title!.isNotEmpty) {
+          _title = details.title!;
+        }
+      }
+    });
+  }
+
+  Future<void> _openOriginal() async {
+    final uri = Uri.tryParse(widget.item.url);
     if (uri == null || !uri.hasScheme) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('链接无效')));
       return;
     }
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!opened && context.mounted) {
+    if (!opened && mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('无法打开链接')));
     }
@@ -28,6 +75,7 @@ class ItemDetailPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
+    final item = widget.item;
     final platformLabel = item.resolvedPlatform.label;
     final platformBase = ReadHubTheme.platformColor(platformLabel);
     final platformColor = theme.brightness == Brightness.dark
@@ -36,9 +84,11 @@ class ItemDetailPage extends StatelessWidget {
     final name = item.author.trim().isNotEmpty
         ? item.author.trim()
         : item.source.trim();
-    final content = item.content?.trim() ?? '';
+    final content = _content?.trim() ?? '';
     final excerpt = item.excerpt?.trim() ?? '';
     final body = content.isNotEmpty ? content : excerpt;
+    final title = _title.trim();
+    final showTitle = title.isNotEmpty && !isDuplicateTitleAndBody(title, body);
     return Scaffold(
       appBar: AppBar(title: const Text('条目详情')),
       body: SafeArea(
@@ -89,16 +139,38 @@ class ItemDetailPage extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  Text(item.title, style: theme.textTheme.headlineSmall),
-                  const SizedBox(height: 18),
+                  if (showTitle) ...[
+                    Text(title, style: theme.textTheme.headlineSmall),
+                    const SizedBox(height: 18),
+                  ],
                   const Divider(),
                   const SizedBox(height: 18),
-                  if (body.isEmpty)
+                  if (_loadingContent)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        children: [
+                          const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 1.5),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '正在加载完整图文…',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (body.isEmpty && !_loadingContent)
                     Text(
                       '暂无正文内容，可点下方按钮回官网查看。',
                       style: theme.textTheme.bodyMedium?.copyWith(color: muted),
                     )
-                  else
+                  else if (body.isNotEmpty)
                     Text(
                       body,
                       style: theme.textTheme.bodyMedium?.copyWith(height: 1.85),
@@ -113,7 +185,7 @@ class ItemDetailPage extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
           child: FilledButton.icon(
-            onPressed: () => _openOriginal(context),
+            onPressed: _openOriginal,
             icon: const Icon(Icons.open_in_new_rounded, size: 18),
             label: const Text('回官网查看'),
           ),

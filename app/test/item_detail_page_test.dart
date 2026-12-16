@@ -66,4 +66,31 @@ void main() {
     expect(find.text('这里只有摘要内容'), findsOneWidget);
     expect(find.text('回官网查看'), findsOneWidget);
   });
+
+  testWidgets('detail page does not repeat a title that equals the body', (
+    tester,
+  ) async {
+    const text = '这是一条没有单独标题的微博正文内容，详情页只应该显示一次。';
+    final item = ReadHubItem(
+      id: 'detail-3',
+      title: text,
+      url: 'https://m.weibo.cn/detail/1',
+      type: ItemType.dynamic,
+      author: '微博作者',
+      source: '微博作者',
+      excerpt: text,
+      content: text,
+      publishedAt: DateTime(2026, 12, 16, 10),
+      firstSeenAt: DateTime(2026, 12, 16, 10),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ReadHubTheme.light(),
+        home: ItemDetailPage(item: item),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(text), findsOneWidget);
+    expect(find.text('回官网查看'), findsOneWidget);
+  });
 }

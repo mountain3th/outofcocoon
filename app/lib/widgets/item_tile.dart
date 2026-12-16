@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/format.dart';
+import '../core/text_match.dart';
 import '../core/theme.dart';
 import '../data/models.dart';
 
@@ -35,6 +36,11 @@ class ItemTile extends StatelessWidget {
     final name = item.author.trim().isNotEmpty
         ? item.author.trim()
         : item.source.trim();
+    final excerpt = item.excerpt;
+    final showExcerpt =
+        excerpt != null &&
+        excerpt.trim().isNotEmpty &&
+        !isDuplicateTitleAndBody(item.title, excerpt);
     return InkWell(
       onTap: onTap,
       child: Opacity(
@@ -103,10 +109,10 @@ class ItemTile extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(item.title, style: theme.textTheme.titleMedium),
-              if (item.excerpt != null) ...[
+              if (showExcerpt) ...[
                 const SizedBox(height: 4),
                 Text(
-                  item.excerpt!,
+                  excerpt,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(color: muted),
