@@ -297,12 +297,14 @@ class AddSubscriptionPage extends StatefulWidget {
 class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
   final _nameController = TextEditingController();
   final _identifierController = TextEditingController();
+  final _identifierFocus = FocusNode();
   SubscriptionPlatform _platform = SubscriptionPlatform.bilibili;
   String _source = 'dynamic';
   bool _saving = false;
   bool _resolvingName = false;
-  Timer? _nameDebounce;
   int _nameRequestId = 0;
+  String? _autoName;
+  String? _lastLookupKey;
   String? _error;
 
   static const _sources = <SubscriptionPlatform, List<(String, String)>>{
@@ -325,11 +327,46 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
   };
 
   @override
+  void initState() {
+    super.initState();
+    _identifierFocus.addListener(_onIdentifierFocusChanged);
+  }
+
+  @override
   void dispose() {
-    _nameDebounce?.cancel();
+    _identifierFocus.removeListener(_onIdentifierFocusChanged);
+    _identifierFocus.dispose();
     _nameController.dispose();
     _identifierController.dispose();
     super.dispose();
+  }
+
+  void _onIdentifierFocusChanged() {
+    if (_identifierFocus.hasFocus) {
+      _lastLookupKey = null;
+    } else {
+      _lookupNameForCurrent();
+    }
+  }
+
+  void _invalidateNameLookup() {
+    _nameRequestId++;
+    _lastLookupKey = null;
+    if (_resolvingName && mounted) {
+      setState(() => _resolvingName = false);
+    }
+  }
+
+  void _lookupNameForCurrent() {
+    if (_saving || _resolvingName) return;
+    final identifier = _identifierController.text.trim();
+    if (identifier.isEmpty || _nameController.text.trim().isNotEmpty) {
+      return;
+    }
+    final key = '${_platform.value}:$identifier';
+    if (_lastLookupKey == key) return;
+    _lastLookupKey = key;
+    _lookupName(identifier, ++_nameRequestId);
   }
 
   String get _hint => switch (_platform) {
@@ -358,6 +395,11 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
   };
 
   void _detectFromInput(String value) {
+    _invalidateNameLookup();
+    if (_autoName != null && _nameController.text.trim() == _autoName) {
+      _nameController.clear();
+      _autoName = null;
+    }
     final match = detectProfileUrl(value);
     if (match != null) {
       final defaultSource = _sources[match.platform]!.first.$1;
@@ -372,31 +414,15 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
         });
       }
     }
-    _scheduleNameLookup(value);
   }
 
   void _changePlatform(SubscriptionPlatform? platform) {
     if (platform == null) return;
+    _invalidateNameLookup();
     setState(() {
       _platform = platform;
       _source = _sources[platform]!.first.$1;
       _error = null;
-    });
-    _scheduleNameLookup(_identifierController.text);
-  }
-
-  void _scheduleNameLookup(String value) {
-    _nameDebounce?.cancel();
-    final identifier = value.trim();
-    final requestId = ++_nameRequestId;
-    if (identifier.isEmpty) {
-      if (_resolvingName && mounted) {
-        setState(() => _resolvingName = false);
-      }
-      return;
-    }
-    _nameDebounce = Timer(const Duration(milliseconds: 450), () {
-      if (mounted) _lookupName(identifier, requestId);
     });
   }
 
@@ -410,7 +436,9 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
       if (name != null &&
           name.trim().isNotEmpty &&
           _nameController.text.trim().isEmpty) {
-        _nameController.text = name.trim();
+        final resolved = name.trim();
+        _autoName = resolved;
+        _nameController.text = resolved;
       }
     });
   }
@@ -430,8 +458,7 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
       setState(() => _error = '主页 URL 或 ID 不能为空。');
       return;
     }
-    _nameDebounce?.cancel();
-    _nameRequestId++;
+    _invalidateNameLookup();
     setState(() {
       _saving = true;
       _error = null;
@@ -534,6 +561,11 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
                 const SizedBox(height: 20),
                 TextField(
                   controller: _nameController,
+                  onChanged: (value) {
+                    if (_autoName != null && value.trim() != _autoName) {
+                      _autoName = null;
+                    }
+                  },
                   decoration: InputDecoration(
                     labelText: '显示名称（可选）',
                     hintText: '留空自动从主页提取',
@@ -554,7 +586,9 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
                 const SizedBox(height: 20),
                 TextField(
                   controller: _identifierController,
+                  focusNode: _identifierFocus,
                   autocorrect: false,
+                  textInputAction: TextInputAction.done,
                   keyboardType: _platform == SubscriptionPlatform.bilibili
                       ? TextInputType.number
                       : TextInputType.url,
@@ -563,6 +597,7 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
                     hintText: _hint,
                   ),
                   onChanged: _detectFromInput,
+                  onSubmitted: (_) => _lookupNameForCurrent(),
                 ),
                 if (_platform != SubscriptionPlatform.rss &&
                     sources.length > 1) ...[
