@@ -5,7 +5,13 @@ library;
 
 enum CookiePlatform {
   zhihu('zhihu', '知乎', 'https://www.zhihu.com/signin'),
-  bilibili('bilibili', 'B站', 'https://passport.bilibili.com/login');
+  bilibili('bilibili', 'B站', 'https://passport.bilibili.com/login'),
+  weibo(
+    'weibo',
+    '微博',
+    'https://passport.weibo.com/sso/signin?entry=wapsso&source=wapssowb&url=https%3A%2F%2Fm.weibo.cn%2F',
+  ),
+  xiaohongshu('xiaohongshu', '小红书', 'https://www.xiaohongshu.com/explore');
 
   const CookiePlatform(this.key, this.label, this.loginUrl);
 
@@ -16,6 +22,11 @@ enum CookiePlatform {
 
 /// User-Agent used both by the login WebView and by the future scraper, so
 /// browser-issued cookies (especially Zhihu `__zse_ck`) stay consistent.
+const String weiboMobileUserAgent =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) '
+    'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 '
+    'Mobile/15E148 Safari/604.1';
+
 const String cookieScraperUserAgent =
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
     'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36';
@@ -99,4 +110,9 @@ ZhihuCookieCheck checkZhihuCookie(String rawCookie) {
 bool hasBilibiliSessionCookie(String rawCookie) {
   final cookies = parseCookieHeader(rawCookie);
   return (cookies['SESSDATA'] ?? '').isNotEmpty;
+}
+
+bool hasXiaohongshuSessionCookie(String rawCookie) {
+  final cookies = parseCookieHeader(rawCookie);
+  return (cookies['web_session'] ?? '').isNotEmpty;
 }

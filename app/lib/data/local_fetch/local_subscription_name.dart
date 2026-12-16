@@ -4,8 +4,12 @@ import '../../core/cookie_utils.dart';
 import '../../core/profile_url.dart';
 import '../local_cookie_store.dart';
 import '../models.dart';
+import 'local_douban.dart';
 import 'local_http.dart';
 import 'local_rss.dart';
+import 'local_weibo.dart';
+import 'local_xiaohongshu.dart';
+import 'local_xiaoyuzhou.dart';
 import 'local_zhihu.dart';
 
 typedef LocalNameCookieReader = Future<String?> Function(
@@ -68,6 +72,14 @@ class LocalSubscriptionNameResolver {
       return switch (platform) {
         SubscriptionPlatform.zhihu => await _resolveZhihu(http, id),
         SubscriptionPlatform.bilibili => await _resolveBilibili(http, id),
+        SubscriptionPlatform.weibo => await _resolveWeibo(http, id),
+        SubscriptionPlatform.xiaohongshu => await _resolveXiaohongshu(http, id),
+        SubscriptionPlatform.xiaoyuzhou => await XiaoyuzhouClient(
+          http: http,
+        ).fetchPodcastName(id),
+        SubscriptionPlatform.douban => await DoubanClient(
+          http: http,
+        ).fetchProfileName(id),
         SubscriptionPlatform.rss => null,
       };
     } catch (_) {
@@ -137,5 +149,20 @@ class LocalSubscriptionNameResolver {
     } catch (_) {
       return null;
     }
+  }
+
+  Future<String?> _resolveWeibo(DirectHttp http, String uid) async {
+    final cookie = await _readCookie(CookiePlatform.weibo) ?? '';
+    if (cookie.trim().isEmpty) return null;
+    return WeiboClient(http: http, cookie: cookie).fetchProfileName(uid);
+  }
+
+  Future<String?> _resolveXiaohongshu(DirectHttp http, String userId) async {
+    final cookie = await _readCookie(CookiePlatform.xiaohongshu) ?? '';
+    if (cookie.trim().isEmpty) return null;
+    return XiaohongshuClient(
+      http: http,
+      cookie: cookie,
+    ).fetchProfileName(userId);
   }
 }

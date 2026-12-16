@@ -30,6 +30,8 @@ class _SettingsPageState extends State<SettingsPage> {
   final _credentialStore = LocalCredentialStore();
   CookieRecord? _zhihuRecord;
   CookieRecord? _bilibiliRecord;
+  CookieRecord? _weiboRecord;
+  CookieRecord? _xiaohongshuRecord;
   bool _credentialsLoading = true;
   bool _credentialsUnavailable = false;
   String? _credentialMessage;
@@ -139,10 +141,16 @@ class _SettingsPageState extends State<SettingsPage> {
     try {
       final zhihu = await _credentialStore.load(CookiePlatform.zhihu);
       final bilibili = await _credentialStore.load(CookiePlatform.bilibili);
+      final weibo = await _credentialStore.load(CookiePlatform.weibo);
+      final xiaohongshu = await _credentialStore.load(
+        CookiePlatform.xiaohongshu,
+      );
       if (!mounted) return;
       setState(() {
         _zhihuRecord = zhihu;
         _bilibiliRecord = bilibili;
+        _weiboRecord = weibo;
+        _xiaohongshuRecord = xiaohongshu;
         _credentialsLoading = false;
         _credentialsUnavailable = false;
       });
@@ -296,7 +304,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   alignment: Alignment.centerLeft,
                   child: TextButton(
                     onPressed: _openSubscriptions,
-                    child: const Text('管理知乎 / B站 / RSS 订阅'),
+                    child: const Text('管理订阅'),
                   ),
                 ),
                 const SizedBox(height: 34),
@@ -335,6 +343,30 @@ class _SettingsPageState extends State<SettingsPage> {
                     },
                     onClear: () {
                       _clearCredential(CookiePlatform.bilibili);
+                    },
+                  ),
+                  _CredentialTile(
+                    platform: CookiePlatform.weibo,
+                    record: _weiboRecord,
+                    loading: _credentialsLoading,
+                    unavailable: _credentialsUnavailable,
+                    onLogin: () {
+                      _openLogin(CookiePlatform.weibo);
+                    },
+                    onClear: () {
+                      _clearCredential(CookiePlatform.weibo);
+                    },
+                  ),
+                  _CredentialTile(
+                    platform: CookiePlatform.xiaohongshu,
+                    record: _xiaohongshuRecord,
+                    loading: _credentialsLoading,
+                    unavailable: _credentialsUnavailable,
+                    onLogin: () {
+                      _openLogin(CookiePlatform.xiaohongshu);
+                    },
+                    onClear: () {
+                      _clearCredential(CookiePlatform.xiaohongshu);
                     },
                   ),
                   if (_credentialMessage != null)

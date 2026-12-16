@@ -8,6 +8,62 @@ class ProfileMatch {
 }
 
 final _digits = RegExp(r'^\d+$');
+final _doubanId = RegExp(r'^[A-Za-z0-9_-]+$');
+final _hex24 = RegExp(r'^[0-9a-fA-F]{24}$');
+
+String? _weiboUidFromUrl(Uri uri, List<String> segments) {
+  final host = uri.host.toLowerCase();
+  if (host != 'weibo.com' &&
+      !host.endsWith('.weibo.com') &&
+      host != 'weibo.cn' &&
+      !host.endsWith('.weibo.cn')) {
+    return null;
+  }
+  if (segments.length >= 2 &&
+      segments[0] == 'u' &&
+      _digits.hasMatch(segments[1])) {
+    return segments[1];
+  }
+  if (segments.isNotEmpty && _digits.hasMatch(segments[0])) return segments[0];
+  return null;
+}
+
+String? _xiaohongshuIdFromUrl(Uri uri, List<String> segments) {
+  final host = uri.host.toLowerCase();
+  if (host != 'xiaohongshu.com' && !host.endsWith('.xiaohongshu.com')) {
+    return null;
+  }
+  final profileIndex = segments.indexOf('profile');
+  if (profileIndex >= 0 && profileIndex + 1 < segments.length) {
+    final id = segments[profileIndex + 1];
+    if (_hex24.hasMatch(id)) return id;
+  }
+  return null;
+}
+
+String? _xiaoyuzhouIdFromUrl(Uri uri, List<String> segments) {
+  final host = uri.host.toLowerCase();
+  if (host != 'xiaoyuzhoufm.com' && !host.endsWith('.xiaoyuzhoufm.com')) {
+    return null;
+  }
+  final index = segments.indexOf('podcast');
+  if (index >= 0 && index + 1 < segments.length) {
+    final id = segments[index + 1];
+    if (_hex24.hasMatch(id)) return id;
+  }
+  return null;
+}
+
+String? _doubanIdFromUrl(Uri uri, List<String> segments) {
+  final host = uri.host.toLowerCase();
+  if (host != 'douban.com' && !host.endsWith('.douban.com')) return null;
+  final index = segments.indexOf('people');
+  if (index >= 0 && index + 1 < segments.length) {
+    final id = segments[index + 1];
+    if (_doubanId.hasMatch(id)) return id;
+  }
+  return null;
+}
 
 /// Detects a Zhihu/Bilibili profile URL and extracts the platform, UID/id and
 /// optional section (e.g. /answers, /video) the user pasted.
@@ -64,6 +120,18 @@ ProfileMatch? detectProfileUrl(String input) {
     return ProfileMatch(SubscriptionPlatform.bilibili, source);
   }
 
+  if (_weiboUidFromUrl(uri, segments) != null) {
+    return const ProfileMatch(SubscriptionPlatform.weibo);
+  }
+  if (_xiaohongshuIdFromUrl(uri, segments) != null) {
+    return const ProfileMatch(SubscriptionPlatform.xiaohongshu);
+  }
+  if (_xiaoyuzhouIdFromUrl(uri, segments) != null) {
+    return const ProfileMatch(SubscriptionPlatform.xiaoyuzhou);
+  }
+  if (_doubanIdFromUrl(uri, segments) != null) {
+    return const ProfileMatch(SubscriptionPlatform.douban);
+  }
   return null;
 }
 
@@ -117,6 +185,38 @@ String resolveLocalIdentifier(SubscriptionPlatform platform, String raw) {
       }
       return uid;
     }
+    if (platform == SubscriptionPlatform.weibo) {
+      final uid = _weiboUidFromUrl(uri, segments);
+      if (uid == null) {
+        throw ArgumentError('微博主页链接应形如 https://weibo.com/u/<uid>');
+      }
+      return uid;
+    }
+    if (platform == SubscriptionPlatform.xiaohongshu) {
+      final id = _xiaohongshuIdFromUrl(uri, segments);
+      if (id == null) {
+        throw ArgumentError(
+          '小红书主页链接应形如 https://www.xiaohongshu.com/user/profile/<id>',
+        );
+      }
+      return id;
+    }
+    if (platform == SubscriptionPlatform.xiaoyuzhou) {
+      final id = _xiaoyuzhouIdFromUrl(uri, segments);
+      if (id == null) {
+        throw ArgumentError(
+          '小宇宙链接应形如 https://www.xiaoyuzhoufm.com/podcast/<id>',
+        );
+      }
+      return id;
+    }
+    if (platform == SubscriptionPlatform.douban) {
+      final id = _doubanIdFromUrl(uri, segments);
+      if (id == null) {
+        throw ArgumentError('豆瓣主页链接应形如 https://www.douban.com/people/<id>/');
+      }
+      return id;
+    }
   }
   if (platform == SubscriptionPlatform.zhihu) {
     if (!RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(trimmed)) {
@@ -127,6 +227,30 @@ String resolveLocalIdentifier(SubscriptionPlatform platform, String raw) {
   if (platform == SubscriptionPlatform.bilibili) {
     if (!_digits.hasMatch(trimmed)) {
       throw ArgumentError('B站 UID 必须是数字。');
+    }
+    return trimmed;
+  }
+  if (platform == SubscriptionPlatform.weibo) {
+    if (!_digits.hasMatch(trimmed)) {
+      throw ArgumentError('微博 UID 必须是数字。');
+    }
+    return trimmed;
+  }
+  if (platform == SubscriptionPlatform.xiaohongshu) {
+    if (!_hex24.hasMatch(trimmed)) {
+      throw ArgumentError('小红书用户 ID 必须是 24 位十六进制字符。');
+    }
+    return trimmed;
+  }
+  if (platform == SubscriptionPlatform.xiaoyuzhou) {
+    if (!_hex24.hasMatch(trimmed)) {
+      throw ArgumentError('小宇宙播客 ID 必须是 24 位十六进制字符。');
+    }
+    return trimmed;
+  }
+  if (platform == SubscriptionPlatform.douban) {
+    if (!_doubanId.hasMatch(trimmed)) {
+      throw ArgumentError('豆瓣用户名只能包含字母、数字、下划线和短横线。');
     }
     return trimmed;
   }

@@ -1,0 +1,305 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:out_of_cocoon/core/cookie_utils.dart';
+import 'package:out_of_cocoon/core/profile_url.dart';
+import 'package:out_of_cocoon/data/cookie_validator.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_douban.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_http.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_item_mapper.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_weibo.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_xiaohongshu.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_xiaoyuzhou.dart';
+import 'package:out_of_cocoon/data/models.dart';
+
+void main() {
+  test(
+    'profile URLs resolve for weibo, xiaohongshu, xiaoyuzhou and douban',
+    () {
+      expect(
+        detectProfileUrl('https://weibo.com/u/2803301701')?.platform,
+        SubscriptionPlatform.weibo,
+      );
+      expect(
+        resolveLocalIdentifier(
+          SubscriptionPlatform.weibo,
+          'https://m.weibo.cn/u/2803301701',
+        ),
+        '2803301701',
+      );
+      expect(
+        resolveLocalIdentifier(
+          SubscriptionPlatform.xiaohongshu,
+          'https://www.xiaohongshu.com/user/profile/5ff0e6500000000001008400?xsec_token=x',
+        ),
+        '5ff0e6500000000001008400',
+      );
+      expect(
+        resolveLocalIdentifier(
+          SubscriptionPlatform.xiaoyuzhou,
+          'https://www.xiaoyuzhoufm.com/podcast/5e4ee557418a84a0466737b7?s=x',
+        ),
+        '5e4ee557418a84a0466737b7',
+      );
+      expect(
+        resolveLocalIdentifier(
+          SubscriptionPlatform.douban,
+          'https://www.douban.com/people/ahbei/',
+        ),
+        'ahbei',
+      );
+      expect(
+        () => resolveLocalIdentifier(SubscriptionPlatform.weibo, 'abc'),
+        throwsArgumentError,
+      );
+    },
+  );
+
+  test('canonical URLs and item types for new platforms', () {
+    expect(
+      canonicalLocalUrl('https://m.weibo.cn/detail/123456?foo=bar'),
+      'https://m.weibo.cn/detail/123456',
+    );
+    expect(
+      detectLocalType('https://m.weibo.cn/detail/123456'),
+      ItemType.dynamic,
+    );
+    expect(
+      canonicalLocalUrl(
+        'https://www.xiaohongshu.com/explore/abc123?xsec_token=t',
+      ),
+      'https://www.xiaohongshu.com/explore/abc123',
+    );
+    expect(
+      detectLocalType('https://www.xiaohongshu.com/explore/abc123'),
+      ItemType.note,
+    );
+    expect(
+      canonicalLocalUrl('https://www.xiaoyuzhoufm.com/episode/e1?s=x'),
+      'https://www.xiaoyuzhoufm.com/episode/e1',
+    );
+    expect(
+      detectLocalType('https://www.xiaoyuzhoufm.com/episode/e1'),
+      ItemType.podcast,
+    );
+    expect(
+      canonicalLocalUrl(
+        'https://www.douban.com/people/1553180/status/10249962893/?_spm_id=x',
+      ),
+      'https://www.douban.com/people/1553180/status/10249962893',
+    );
+    expect(
+      detectLocalType(
+        'https://www.douban.com/people/1553180/status/10249962893',
+      ),
+      ItemType.dynamic,
+    );
+    expect(
+      inferPlatformFromUrl('https://www.xiaohongshu.com/explore/abc123'),
+      SubscriptionPlatform.xiaohongshu,
+    );
+    expect(
+      inferPlatformFromUrl('https://www.xiaoyuzhoufm.com/episode/e1'),
+      SubscriptionPlatform.xiaoyuzhou,
+    );
+    expect(
+      inferPlatformFromUrl('https://www.douban.com/people/x/status/1'),
+      SubscriptionPlatform.douban,
+    );
+    expect(
+      inferPlatformFromUrl('https://m.weibo.cn/detail/123'),
+      SubscriptionPlatform.weibo,
+    );
+  });
+
+  test('weibo client parses cards and requires a cookie', () async {
+    final noCookie = WeiboClient(http: DirectHttp(), cookie: '');
+    expect((await noCookie.fetchUserStatuses('2803301701')).ok, isFalse);
+
+    final client = WeiboClient(
+      http: DirectHttp(
+        client: MockClient((request) async {
+          expect(request.headers['Cookie'], contains('SUB='));
+          return http.Response(
+            jsonEncode({
+              'ok': 1,
+              'data': {
+                'cards': [
+                  {
+                    'mblog': {
+                      'id': '5001',
+                      'text': '今天 A股 行情不错 <a>全文</a>',
+                      'created_at': 'Wed Dec 16 12:00:00 +0800 2026',
+                      'user': {'id': 2803301701, 'screen_name': '测试微博'},
+                    },
+                  },
+                ],
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      ),
+      cookie: 'SUB=abc; SUBP=def',
+    );
+    final result = await client.fetchUserStatuses('2803301701');
+    expect(result.ok, isTrue);
+    expect(result.items, hasLength(1));
+    expect(result.items.first.title, contains('A股'));
+    expect(result.items.first.author, '测试微博');
+    expect(result.items.first.link, 'https://m.weibo.cn/detail/5001');
+    expect(
+      result.items.first.publishedAt?.toUtc(),
+      DateTime.utc(2026, 12, 16, 4),
+    );
+  });
+
+  test('xiaohongshu client parses SSR initial state notes', () async {
+    final client = XiaohongshuClient(
+      http: DirectHttp(
+        client: MockClient((request) async {
+          expect(request.headers['Cookie'], contains('web_session='));
+          return http.Response(
+            '<html><script>window.__INITIAL_STATE__={"user":{"userPageData":{"nickname":"测试小红薯"},"notes":[[{"noteCard":{"noteId":"note1","displayTitle":"小红书标题","desc":"笔记内容","user":{"nickname":"作者"},"time":1797000000000}}]]}};</script></html>',
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }),
+      ),
+      cookie: 'web_session=abc; a1=1',
+    );
+    final result = await client.fetchUserNotes('5ff0e6500000000001008400');
+    expect(result.ok, isTrue);
+    expect(result.feedTitle, '测试小红薯');
+    expect(result.items, hasLength(1));
+    expect(result.items.first.title, '小红书标题');
+    expect(result.items.first.content, '笔记内容');
+    expect(
+      result.items.first.link,
+      'https://www.xiaohongshu.com/explore/note1',
+    );
+  });
+
+  test('xiaoyuzhou client parses podcast episodes', () async {
+    final client = XiaoyuzhouClient(
+      http: DirectHttp(
+        client: MockClient((request) async {
+          return http.Response(
+            '<html><script id="__NEXT_DATA__" type="application/json">${jsonEncode({
+              'props': {
+                'pageProps': {
+                  'podcast': {
+                    'title': '测试播客',
+                    'author': '主播',
+                    'episodes': [
+                      {'eid': 'ep1', 'title': '第一期', 'description': '播客简介', 'pubDate': '2026-12-15T09:03:44.985Z'},
+                    ],
+                  },
+                },
+              },
+            })}</script></html>',
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }),
+      ),
+    );
+    final result = await client.fetchEpisodes('5e4ee557418a84a0466737b7');
+    expect(result.ok, isTrue);
+    expect(result.feedTitle, '测试播客');
+    expect(result.items.single.title, '第一期');
+    expect(result.items.single.author, '主播');
+    expect(
+      result.items.single.link,
+      'https://www.xiaoyuzhoufm.com/episode/ep1',
+    );
+  });
+
+  test('douban client resolves user id and parses timeline', () async {
+    final client = DoubanClient(
+      http: DirectHttp(
+        client: MockClient((request) async {
+          if (request.url.path.contains('/people/tester/statuses')) {
+            return http.Response(
+              '<html><script>var __INITIAL_STATE__ = {\n  user: {"loc":{"id":"1"},"name":"测试豆友","id":"12345"},\n  title: "TA的广播"\n};</script></html>',
+              200,
+              headers: {'content-type': 'text/html; charset=utf-8'},
+            );
+          }
+          if (request.url.path.contains(
+            '/rexxar/api/v2/status/user_timeline/12345',
+          )) {
+            return http.Response(
+              jsonEncode({
+                'count': 1,
+                'items': [
+                  {
+                    'status': {
+                      'id': '999',
+                      'text': '豆瓣广播内容',
+                      'title': '',
+                      'create_time': '2026-12-16 14:30:41',
+                      'url': 'https://www.douban.com/people/12345/status/999/?_spm_id=x',
+                      'author': {'name': '测试豆友'},
+                    },
+                  },
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response('not found', 404);
+        }),
+      ),
+    );
+    expect(await client.fetchProfileName('tester'), '测试豆友');
+    final result = await client.fetchUserStatuses('tester');
+    expect(result.ok, isTrue);
+    expect(result.feedTitle, '测试豆友');
+    expect(result.items.single.title, '豆瓣广播内容');
+    expect(result.items.single.author, '测试豆友');
+    expect(
+      result.items.single.publishedAt?.toUtc(),
+      DateTime.utc(2026, 12, 16, 6, 30, 41),
+    );
+  });
+
+  test('weibo cookie validation and xiaohongshu cookie helper', () async {
+    expect(hasXiaohongshuSessionCookie('web_session=abc'), isTrue);
+    expect(hasXiaohongshuSessionCookie('a1=abc'), isFalse);
+    final ok = await validateWeiboCookie(
+      cookie: 'SUB=x',
+      client: MockClient(
+        (request) async => http.Response(
+          jsonEncode({
+            'data': {
+              'login': true,
+              'user': {'screen_name': '微博用户'},
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      ),
+    );
+    expect(ok.valid, isTrue);
+    expect(ok.account, '微博用户');
+    final bad = await validateWeiboCookie(
+      cookie: 'SUB=x',
+      client: MockClient(
+        (request) async => http.Response(
+          jsonEncode({
+            'data': {'login': false},
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      ),
+    );
+    expect(bad.valid, isFalse);
+  });
+}

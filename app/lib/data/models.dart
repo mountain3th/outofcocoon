@@ -7,6 +7,8 @@ enum ItemType {
   question('question', '提问'),
   video('video', '视频'),
   dynamic('dynamic', '动态'),
+  note('note', '笔记'),
+  podcast('podcast', '播客'),
   other('other', '其他');
 
   const ItemType(this.value, this.label);
@@ -57,6 +59,23 @@ SubscriptionPlatform inferPlatformFromUrl(String url) {
       host.endsWith('.bilibili.com') ||
       host == 'b23.tv') {
     return SubscriptionPlatform.bilibili;
+  }
+  if (host == 'weibo.com' ||
+      host.endsWith('.weibo.com') ||
+      host == 'weibo.cn' ||
+      host.endsWith('.weibo.cn')) {
+    return SubscriptionPlatform.weibo;
+  }
+  if (host == 'xiaohongshu.com' ||
+      host.endsWith('.xiaohongshu.com') ||
+      host == 'xhslink.com') {
+    return SubscriptionPlatform.xiaohongshu;
+  }
+  if (host == 'xiaoyuzhoufm.com' || host.endsWith('.xiaoyuzhoufm.com')) {
+    return SubscriptionPlatform.xiaoyuzhou;
+  }
+  if (host == 'douban.com' || host.endsWith('.douban.com')) {
+    return SubscriptionPlatform.douban;
   }
   return SubscriptionPlatform.rss;
 }
@@ -258,6 +277,10 @@ class Overview {
 enum SubscriptionPlatform {
   zhihu('zhihu', '知乎'),
   bilibili('bilibili', 'B站'),
+  weibo('weibo', '微博'),
+  xiaohongshu('xiaohongshu', '小红书'),
+  xiaoyuzhou('xiaoyuzhou', '小宇宙'),
+  douban('douban', '豆瓣'),
   rss('rss', 'RSS');
 
   const SubscriptionPlatform(this.value, this.label);
@@ -283,6 +306,9 @@ String subscriptionSourceLabel(String source) {
     'dynamic' => '动态',
     'video' => '视频',
     'article' => '图文',
+    'statuses' => '动态',
+    'notes' => '笔记',
+    'episodes' => '单集',
     'rss' => 'RSS',
     _ => source,
   };
@@ -368,6 +394,10 @@ List<ItemType> defaultIncludeTypesFor(SubscriptionPlatform platform) {
       ItemType.dynamic,
       ItemType.article,
     ],
+    SubscriptionPlatform.weibo => const [],
+    SubscriptionPlatform.xiaohongshu => const [],
+    SubscriptionPlatform.xiaoyuzhou => const [],
+    SubscriptionPlatform.douban => const [],
     SubscriptionPlatform.rss => const [],
   };
 }

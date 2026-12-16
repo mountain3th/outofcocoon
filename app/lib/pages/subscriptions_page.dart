@@ -317,6 +317,10 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
       ('video', '视频'),
       ('article', '图文'),
     ],
+    SubscriptionPlatform.weibo: [('statuses', '微博')],
+    SubscriptionPlatform.xiaohongshu: [('notes', '笔记')],
+    SubscriptionPlatform.xiaoyuzhou: [('episodes', '单集')],
+    SubscriptionPlatform.douban: [('statuses', '广播')],
     SubscriptionPlatform.rss: [('rss', 'RSS')],
   };
 
@@ -333,12 +337,23 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
       '粘贴主页 URL 或填 ID，例如 https://www.zhihu.com/people/xiao-peng-61-47',
     SubscriptionPlatform.bilibili =>
       '粘贴主页 URL 或填 UID，例如 https://space.bilibili.com/293191032',
+    SubscriptionPlatform.weibo =>
+      '粘贴主页 URL 或填 UID，例如 https://weibo.com/u/2803301701（需先在「设置 → 抓取凭证」登录微博）',
+    SubscriptionPlatform.xiaohongshu => '粘贴主页 URL 或用户 ID，例如 https://www.xiaohongshu.com/user/profile/<id>（需先登录小红书）',
+    SubscriptionPlatform.xiaoyuzhou =>
+      '粘贴播客链接或 ID，例如 https://www.xiaoyuzhoufm.com/podcast/<id>',
+    SubscriptionPlatform.douban =>
+      '粘贴豆瓣主页 URL 或用户名，例如 https://www.douban.com/people/ahbei/',
     SubscriptionPlatform.rss => '完整 feed 地址，例如 https://example.com/feed.xml',
   };
 
   String get _identifierHint => switch (_platform) {
     SubscriptionPlatform.zhihu => '主页 URL 或知乎 ID',
     SubscriptionPlatform.bilibili => '主页 URL 或 B站 UID',
+    SubscriptionPlatform.weibo => '主页 URL 或微博 UID',
+    SubscriptionPlatform.xiaohongshu => '主页 URL 或小红书用户 ID',
+    SubscriptionPlatform.xiaoyuzhou => '播客链接或小宇宙 ID',
+    SubscriptionPlatform.douban => '主页 URL 或豆瓣用户名',
     SubscriptionPlatform.rss => 'RSS URL',
   };
 
@@ -549,7 +564,8 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
                   ),
                   onChanged: _detectFromInput,
                 ),
-                if (_platform != SubscriptionPlatform.rss) ...[
+                if (_platform != SubscriptionPlatform.rss &&
+                    sources.length > 1) ...[
                   const SizedBox(height: 20),
                   DropdownButtonFormField<String>(
                     key: ValueKey(_platform),

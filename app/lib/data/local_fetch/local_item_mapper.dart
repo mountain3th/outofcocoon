@@ -77,6 +77,50 @@ String? canonicalLocalUrl(String? input) {
     return 'https://www.zhihu.com$path';
   }
 
+  if (host == 'weibo.com' ||
+      host.endsWith('.weibo.com') ||
+      host == 'weibo.cn' ||
+      host.endsWith('.weibo.cn')) {
+    final match = RegExp(r'^/(?:detail|status)/([A-Za-z0-9]+)')
+        .firstMatch(path);
+    if (match != null) return 'https://m.weibo.cn/detail/${match.group(1)}';
+    return host == 'm.weibo.cn' ||
+            host == 'weibo.cn' ||
+            host.endsWith('.weibo.cn')
+        ? 'https://m.weibo.cn$path'
+        : 'https://weibo.com$path';
+  }
+
+  if (host == 'xiaohongshu.com' || host.endsWith('.xiaohongshu.com')) {
+    final match = RegExp(r'^/(?:explore|discovery/item)/([0-9A-Za-z]+)')
+        .firstMatch(path);
+    if (match != null) {
+      return 'https://www.xiaohongshu.com/explore/${match.group(1)}';
+    }
+    return 'https://www.xiaohongshu.com$path';
+  }
+
+  if (host == 'xiaoyuzhoufm.com' || host.endsWith('.xiaoyuzhoufm.com')) {
+    final match = RegExp(r'^/episode/([0-9A-Za-z]+)').firstMatch(path);
+    if (match != null) {
+      return 'https://www.xiaoyuzhoufm.com/episode/${match.group(1)}';
+    }
+    return 'https://www.xiaoyuzhoufm.com$path';
+  }
+
+  if (host == 'douban.com' || host.endsWith('.douban.com')) {
+    final peopleStatus = RegExp(r'^/people/([^/]+)/status/(\d+)')
+        .firstMatch(path);
+    if (peopleStatus != null) {
+      return 'https://www.douban.com/people/${peopleStatus.group(1)}/status/${peopleStatus.group(2)}';
+    }
+    final status = RegExp(r'^/status/(\d+)').firstMatch(path);
+    if (status != null) {
+      return 'https://www.douban.com/status/${status.group(1)}';
+    }
+    return 'https://www.douban.com$path';
+  }
+
   final params = Map<String, String>.from(uri.queryParameters);
   params.removeWhere(
     (key, _) =>
@@ -107,6 +151,29 @@ ItemType detectLocalType(String canonicalUrl) {
     if (RegExp(r'^/p/\d+$').hasMatch(path)) return ItemType.article;
     if (RegExp(r'^/pin/\d+$').hasMatch(path)) return ItemType.pin;
     if (RegExp(r'^/question/\d+$').hasMatch(path)) return ItemType.question;
+    return ItemType.other;
+  }
+  if (host == 'xiaohongshu.com' || host.endsWith('.xiaohongshu.com')) {
+    if (RegExp(r'^/(explore|discovery/item)/').hasMatch(path)) {
+      return ItemType.note;
+    }
+    return ItemType.other;
+  }
+  if (host == 'xiaoyuzhoufm.com' || host.endsWith('.xiaoyuzhoufm.com')) {
+    if (path.startsWith('/episode/')) return ItemType.podcast;
+    return ItemType.other;
+  }
+  if (host == 'weibo.com' ||
+      host.endsWith('.weibo.com') ||
+      host == 'weibo.cn' ||
+      host.endsWith('.weibo.cn')) {
+    if (RegExp(r'^/(detail|status)/').hasMatch(path)) return ItemType.dynamic;
+    return ItemType.other;
+  }
+  if (host == 'douban.com' || host.endsWith('.douban.com')) {
+    if (RegExp(r'^/(people/[^/]+/)?status/').hasMatch(path)) {
+      return ItemType.dynamic;
+    }
     return ItemType.other;
   }
   return ItemType.other;
@@ -162,10 +229,6 @@ ReadHubItem? mapScrapedItem(
     publishedAt: item.publishedAt?.toLocal() ?? now,
     firstSeenAt: now,
     platform: inferPlatformFromUrl(uri),
-    channel: resolveChannel(
-      title: title,
-      excerpt: plain,
-      source: sourceName,
-    ),
+    channel: resolveChannel(title: title, excerpt: plain, source: sourceName),
   );
 }

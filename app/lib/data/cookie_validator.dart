@@ -92,3 +92,69 @@ Future<BilibiliLoginResult> validateBilibiliCookie({
     if (client == null) httpClient.close();
   }
 }
+
+class WeiboLoginResult {
+  const WeiboLoginResult({
+    required this.valid,
+    required this.message,
+    this.account,
+  });
+
+  final bool valid;
+  final String message;
+  final String? account;
+}
+
+/// Verifies a Weibo web cookie via the mobile config endpoint.
+Future<WeiboLoginResult> validateWeiboCookie({
+  required String cookie,
+  http.Client? client,
+  Duration timeout = const Duration(seconds: 15),
+}) async {
+  final httpClient = client ?? http.Client();
+  try {
+    final response = await httpClient
+        .get(
+          Uri.parse('https://m.weibo.cn/api/config'),
+          headers: {
+            'User-Agent': weiboMobileUserAgent,
+            'Referer': 'https://m.weibo.cn/',
+            'Accept': 'application/json, text/plain, */*',
+            'Cookie': cookie,
+          },
+        )
+        .timeout(timeout);
+    if (response.statusCode != 200) {
+      return WeiboLoginResult(
+        valid: false,
+        message: '微博登录校验失败（HTTP ${response.statusCode}）',
+      );
+    }
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    if (decoded is! Map) {
+      return const WeiboLoginResult(valid: false, message: '微博登录校验返回了无法识别的数据');
+    }
+    final data = decoded['data'] is Map
+        ? Map<String, dynamic>.from(decoded['data'] as Map)
+        : const <String, dynamic>{};
+    final isLogin = data['login'] == true;
+    if (isLogin) {
+      final user = data['user'] is Map
+          ? Map<String, dynamic>.from(data['user'] as Map)
+          : const <String, dynamic>{};
+      final name = user['screen_name']?.toString();
+      return WeiboLoginResult(
+        valid: true,
+        message: '已登录${name == null || name.isEmpty ? '' : '：$name'}',
+        account: name == null || name.isEmpty ? null : name,
+      );
+    }
+    return const WeiboLoginResult(valid: false, message: '未检测到微博登录态，请先在页面完成登录');
+  } on TimeoutException {
+    return const WeiboLoginResult(valid: false, message: '微博登录校验超时，请检查网络后重试');
+  } catch (_) {
+    return const WeiboLoginResult(valid: false, message: '微博登录校验失败，请检查网络后重试');
+  } finally {
+    if (client == null) httpClient.close();
+  }
+}

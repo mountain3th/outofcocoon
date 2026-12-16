@@ -41,6 +41,15 @@ class _CookieLoginPageState extends State<CookieLoginPage> {
         'https://passport.bilibili.com/',
         'https://api.bilibili.com/',
       ],
+      CookiePlatform.weibo => const [
+        'https://m.weibo.cn/',
+        'https://weibo.com/',
+        'https://passport.weibo.com/',
+      ],
+      CookiePlatform.xiaohongshu => const [
+        'https://www.xiaohongshu.com/',
+        'https://www.xiaohongshu.com/explore',
+      ],
     };
     final entries = <BrowserCookie>[];
     final manager = CookieManager.instance();
@@ -113,6 +122,39 @@ class _CookieLoginPageState extends State<CookieLoginPage> {
         }
         await _store.save(
           CookiePlatform.zhihu,
+          CookieRecord(cookie: rawCookie, savedAt: DateTime.now()),
+        );
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
+        return;
+      }
+
+      if (widget.platform == CookiePlatform.weibo) {
+        final result = await validateWeiboCookie(cookie: rawCookie);
+        if (!result.valid) {
+          _setMessage(result.message, isError: true);
+          return;
+        }
+        await _store.save(
+          CookiePlatform.weibo,
+          CookieRecord(
+            cookie: rawCookie,
+            savedAt: DateTime.now(),
+            account: result.account,
+          ),
+        );
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
+        return;
+      }
+
+      if (widget.platform == CookiePlatform.xiaohongshu) {
+        if (!hasXiaohongshuSessionCookie(rawCookie)) {
+          _setMessage('未检测到 web_session，请先在页面完成小红书登录。', isError: true);
+          return;
+        }
+        await _store.save(
+          CookiePlatform.xiaohongshu,
           CookieRecord(cookie: rawCookie, savedAt: DateTime.now()),
         );
         if (!mounted) return;

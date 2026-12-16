@@ -31,7 +31,7 @@ curl -s http://127.0.0.1:8787/healthz
 - `.env`：`API_TOKEN`（App 访问后端的 Bearer Token）、`ZHIHU_COOKIES`（知乎 `d_c0` + `__zse_ck`）、`PORT`、`TZ`。不再有 SMTP / LLM 配置。
 - `config/rsshub.env`：可选的 `BILIBILI_COOKIE_<标签>=...`，供 RSSHub 抓 B站。
 - `config/feeds.yaml`：`timezone`、`ingestCron`（默认每小时）、首次启动种子作者 `authors`、`extraFeeds`。修改后重启 `digest` 容器生效（容器名沿用 `readhub-digest`，现在只负责采集和 API）。
-- 浏览器访问 App 时也可在「设置 → 连接」填后端地址和 Token 使用后端模式；不填则走本地模式。条目的主题频道在采集/抓取时自动分类（不挂在订阅上），首页按主题频道 / 平台 / 内容形态筛选。
+- 浏览器访问 App 时也可在「设置 → 连接」填后端地址和 Token 使用后端模式；不填则走本地模式。条目的主题频道在采集/抓取时自动分类（不挂在订阅上），首页按主题频道 / 平台 / 内容形态筛选。App 本地模式支持直接抓取知乎 / B站 / 微博 / 小红书 / 小宇宙 / 豆瓣 / RSS。
 
 ### 后端 API
 

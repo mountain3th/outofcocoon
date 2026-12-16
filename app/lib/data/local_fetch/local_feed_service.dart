@@ -2,11 +2,15 @@ import '../../core/cookie_utils.dart';
 import '../local_cookie_store.dart';
 import '../models.dart';
 import 'local_bilibili.dart';
+import 'local_douban.dart';
 import 'local_feed_store.dart';
 import 'local_http.dart';
 import 'local_item_mapper.dart';
 import 'local_models.dart';
 import 'local_rss.dart';
+import 'local_weibo.dart';
+import 'local_xiaohongshu.dart';
+import 'local_xiaoyuzhou.dart';
 import 'local_zhihu.dart';
 
 typedef LocalCookieReader = Future<String?> Function(CookiePlatform platform);
@@ -49,6 +53,9 @@ class LocalFeedService {
     try {
       final zhihuCookie = await _readCookie(CookiePlatform.zhihu) ?? '';
       final bilibiliCookie = await _readCookie(CookiePlatform.bilibili) ?? '';
+      final weiboCookie = await _readCookie(CookiePlatform.weibo) ?? '';
+      final xiaohongshuCookie =
+          await _readCookie(CookiePlatform.xiaohongshu) ?? '';
       final zhihu = ZhihuClient(http: http, cookiesRaw: zhihuCookie);
       final bilibili = BilibiliClient(
         http: http,
@@ -56,6 +63,13 @@ class LocalFeedService {
           if (bilibiliCookie.isNotEmpty) 'current': bilibiliCookie,
         },
       );
+      final weibo = WeiboClient(http: http, cookie: weiboCookie);
+      final xiaohongshu = XiaohongshuClient(
+        http: http,
+        cookie: xiaohongshuCookie,
+      );
+      final xiaoyuzhou = XiaoyuzhouClient(http: http);
+      final douban = DoubanClient(http: http);
 
       final existingById = {for (final item in current.items) item.id: item};
       final fetched = <ReadHubItem>[];
@@ -74,6 +88,10 @@ class LocalFeedService {
               source: source,
               zhihu: zhihu,
               bilibili: bilibili,
+              weibo: weibo,
+              xiaohongshu: xiaohongshu,
+              xiaoyuzhou: xiaoyuzhou,
+              douban: douban,
               http: http,
             );
             if (!result.ok) {
@@ -151,6 +169,10 @@ class LocalFeedService {
     required String source,
     required ZhihuClient zhihu,
     required BilibiliClient bilibili,
+    required WeiboClient weibo,
+    required XiaohongshuClient xiaohongshu,
+    required XiaoyuzhouClient xiaoyuzhou,
+    required DoubanClient douban,
     required DirectHttp http,
   }) async {
     switch (subscription.platform) {
@@ -185,6 +207,46 @@ class LocalFeedService {
             error: '不支持的 B站来源：$source',
           ),
         };
+      case SubscriptionPlatform.weibo:
+        return source == 'statuses'
+            ? await weibo.fetchUserStatuses(subscription.identifier)
+            : FetchResult(
+                route: 'weibo/$source',
+                source: 'local',
+                ok: false,
+                items: const [],
+                error: '不支持的微博来源：$source',
+              );
+      case SubscriptionPlatform.xiaohongshu:
+        return source == 'notes'
+            ? await xiaohongshu.fetchUserNotes(subscription.identifier)
+            : FetchResult(
+                route: 'xiaohongshu/$source',
+                source: 'local',
+                ok: false,
+                items: const [],
+                error: '不支持的小红书来源：$source',
+              );
+      case SubscriptionPlatform.xiaoyuzhou:
+        return source == 'episodes'
+            ? await xiaoyuzhou.fetchEpisodes(subscription.identifier)
+            : FetchResult(
+                route: 'xiaoyuzhou/$source',
+                source: 'local',
+                ok: false,
+                items: const [],
+                error: '不支持的小宇宙来源：$source',
+              );
+      case SubscriptionPlatform.douban:
+        return source == 'statuses'
+            ? await douban.fetchUserStatuses(subscription.identifier)
+            : FetchResult(
+                route: 'douban/$source',
+                source: 'local',
+                ok: false,
+                items: const [],
+                error: '不支持的豆瓣来源：$source',
+              );
       case SubscriptionPlatform.rss:
         return fetchRssFeed(
           http: http,
