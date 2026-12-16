@@ -5,6 +5,7 @@ import '../core/format.dart';
 import '../data/api_client.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
+import '../widgets/back_to_top_button.dart';
 import '../widgets/feed_mix_view.dart';
 import 'roam_page.dart';
 import 'search_page.dart';
@@ -24,6 +25,36 @@ class _HomePageState extends State<HomePage> {
   bool _loading = true;
   int _requestId = 0;
   int _revision = -1;
+  final _scrollController = ScrollController();
+  bool _showBackToTop = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    final show = _scrollController.hasClients && _scrollController.offset > 400;
+    if (show == _showBackToTop) return;
+    setState(() => _showBackToTop = show);
+  }
+
+  void _scrollToTop() {
+    if (!_scrollController.hasClients) return;
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+  }
 
   @override
   void didChangeDependencies() {
@@ -143,6 +174,9 @@ class _HomePageState extends State<HomePage> {
     if (!state.settings.isConfigured) {
       return _LocalHomeView(
         state: state,
+        scrollController: _scrollController,
+        showBackToTop: _showBackToTop,
+        onBackToTop: _scrollToTop,
         onRefresh: _refreshLocal,
         onSearch: _openSearch,
         onSettings: _openSettings,
@@ -154,6 +188,9 @@ class _HomePageState extends State<HomePage> {
       );
     }
     return Scaffold(
+      floatingActionButton: _showBackToTop
+          ? BackToTopButton(onPressed: _scrollToTop)
+          : null,
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
@@ -162,6 +199,7 @@ class _HomePageState extends State<HomePage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 680),
               child: ListView(
+                controller: _scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(24, 16, 24, 56),
                 children: [
@@ -396,6 +434,9 @@ class _ErrorLine extends StatelessWidget {
 class _LocalHomeView extends StatelessWidget {
   const _LocalHomeView({
     required this.state,
+    required this.scrollController,
+    required this.showBackToTop,
+    required this.onBackToTop,
     required this.onRefresh,
     required this.onSearch,
     required this.onSettings,
@@ -407,6 +448,9 @@ class _LocalHomeView extends StatelessWidget {
   });
 
   final AppState state;
+  final ScrollController scrollController;
+  final bool showBackToTop;
+  final VoidCallback onBackToTop;
   final Future<void> Function() onRefresh;
   final VoidCallback onSearch;
   final VoidCallback onSettings;
@@ -435,6 +479,9 @@ class _LocalHomeView extends StatelessWidget {
               : (refreshing ? '正在抓取本地内容' : '还没有本地内容'))
         : '每日新鲜事';
     return Scaffold(
+      floatingActionButton: showBackToTop
+          ? BackToTopButton(onPressed: onBackToTop)
+          : null,
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
@@ -443,6 +490,7 @@ class _LocalHomeView extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 680),
               child: ListView(
+                controller: scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(24, 16, 24, 56),
                 children: [

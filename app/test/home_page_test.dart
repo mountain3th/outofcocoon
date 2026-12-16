@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:out_of_cocoon/app.dart';
 import 'package:out_of_cocoon/data/app_state.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_feed_store.dart';
+import 'package:out_of_cocoon/data/models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -35,5 +37,55 @@ void main() {
     expect(find.text('服务地址'), findsOneWidget);
     expect(find.text('API Token'), findsOneWidget);
     expect(find.text('保存'), findsOneWidget);
+  });
+
+  testWidgets('shows back-to-top button after scrolling and returns to top', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({});
+    final now = DateTime.now();
+    final items = List.generate(
+      30,
+      (index) => ReadHubItem(
+        id: 'item-$index',
+        title: '第 $index 条',
+        url: 'https://www.zhihu.com/p/$index',
+        type: ItemType.article,
+        author: '作者$index',
+        source: '作者$index',
+        excerpt: '摘要内容 $index',
+        publishedAt: now.subtract(Duration(minutes: index)),
+        firstSeenAt: now.subtract(Duration(minutes: index)),
+      ),
+    );
+    await LocalFeedStore().save(LocalFeedSnapshot(items: items));
+    final state = AppState();
+    await state.load();
+
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: ReadHubApp(state: state),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('每日新鲜事'), findsOneWidget);
+    expect(find.textContaining('本地 '), findsNothing);
+    expect(find.byTooltip('回到顶部'), findsNothing);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -1200));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('回到顶部'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('回到顶部'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('回到顶部'), findsNothing);
+    expect(find.text('每日新鲜事'), findsOneWidget);
   });
 }
