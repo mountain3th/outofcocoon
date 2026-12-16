@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/profile_url.dart';
 import 'api_client.dart';
 import 'local_fetch/local_feed_service.dart';
+import 'local_fetch/local_subscription_name.dart';
 import 'local_fetch/local_feed_store.dart';
 import 'models.dart';
 import 'settings.dart';
@@ -12,13 +13,16 @@ class AppState extends ChangeNotifier {
     SettingsStore? store,
     LocalFeedStore? localStore,
     LocalFeedService? localService,
+    LocalSubscriptionNameResolver? nameResolver,
   }) : _store = store ?? SettingsStore(),
        _localStore = localStore ?? LocalFeedStore(),
-       _localService = localService ?? LocalFeedService();
+       _localService = localService ?? LocalFeedService(),
+       _nameResolver = nameResolver ?? LocalSubscriptionNameResolver();
 
   final SettingsStore _store;
   final LocalFeedStore _localStore;
   final LocalFeedService _localService;
+  final LocalSubscriptionNameResolver _nameResolver;
   ReadHubSettings _settings = ReadHubSettings.defaults();
   LocalFeedSnapshot _local = const LocalFeedSnapshot();
   bool _localRefreshing = false;
@@ -70,6 +74,13 @@ class AppState extends ChangeNotifier {
   void subscriptionsChanged() {
     _revision += 1;
     notifyListeners();
+  }
+
+  Future<String?> resolveSubscriptionName(
+    SubscriptionPlatform platform,
+    String identifier,
+  ) {
+    return _nameResolver.resolve(platform, identifier);
   }
 
   Future<void> refreshLocal() async {

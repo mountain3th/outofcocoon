@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
@@ -298,6 +300,9 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
   SubscriptionPlatform _platform = SubscriptionPlatform.bilibili;
   String _source = 'dynamic';
   bool _saving = false;
+  bool _resolvingName = false;
+  Timer? _nameDebounce;
+  int _nameRequestId = 0;
   String? _error;
 
   static const _sources = <SubscriptionPlatform, List<(String, String)>>{
@@ -317,6 +322,7 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
 
   @override
   void dispose() {
+    _nameDebounce?.cancel();
     _nameController.dispose();
     _identifierController.dispose();
     super.dispose();
@@ -338,16 +344,20 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
 
   void _detectFromInput(String value) {
     final match = detectProfileUrl(value);
-    if (match == null) return;
-    final defaultSource = _sources[match.platform]!.first.$1;
-    final nextSource =
-        match.source ?? (match.platform == _platform ? _source : defaultSource);
-    if (match.platform == _platform && nextSource == _source) return;
-    setState(() {
-      _platform = match.platform;
-      _source = nextSource;
-      _error = null;
-    });
+    if (match != null) {
+      final defaultSource = _sources[match.platform]!.first.$1;
+      final nextSource =
+          match.source ??
+          (match.platform == _platform ? _source : defaultSource);
+      if (match.platform != _platform || nextSource != _source) {
+        setState(() {
+          _platform = match.platform;
+          _source = nextSource;
+          _error = null;
+        });
+      }
+    }
+    _scheduleNameLookup(value);
   }
 
   void _changePlatform(SubscriptionPlatform? platform) {
@@ -357,21 +367,75 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
       _source = _sources[platform]!.first.$1;
       _error = null;
     });
+    _scheduleNameLookup(_identifierController.text);
+  }
+
+  void _scheduleNameLookup(String value) {
+    _nameDebounce?.cancel();
+    final identifier = value.trim();
+    final requestId = ++_nameRequestId;
+    if (identifier.isEmpty) {
+      if (_resolvingName && mounted) {
+        setState(() => _resolvingName = false);
+      }
+      return;
+    }
+    _nameDebounce = Timer(const Duration(milliseconds: 450), () {
+      if (mounted) _lookupName(identifier, requestId);
+    });
+  }
+
+  Future<void> _lookupName(String identifier, int requestId) async {
+    if (mounted) setState(() => _resolvingName = true);
+    final name = await AppScope.of(context)
+        .resolveSubscriptionName(_platform, identifier);
+    if (!mounted || requestId != _nameRequestId) return;
+    setState(() {
+      _resolvingName = false;
+      if (name != null &&
+          name.trim().isNotEmpty &&
+          _nameController.text.trim().isEmpty) {
+        _nameController.text = name.trim();
+      }
+    });
+  }
+
+  String _fallbackName(String identifier) {
+    if (_platform == SubscriptionPlatform.rss) return identifier;
+    try {
+      return resolveLocalIdentifier(_platform, identifier);
+    } catch (_) {
+      return identifier;
+    }
   }
 
   Future<void> _submit() async {
-    final name = _nameController.text.trim();
     final identifier = _identifierController.text.trim();
-    if (name.isEmpty || identifier.isEmpty) {
-      setState(() => _error = '名称和 ID 不能为空。');
+    if (identifier.isEmpty) {
+      setState(() => _error = '主页 URL 或 ID 不能为空。');
       return;
     }
+    _nameDebounce?.cancel();
+    _nameRequestId++;
     setState(() {
       _saving = true;
       _error = null;
     });
     final state = AppScope.of(context);
     try {
+      var name = _nameController.text.trim();
+      if (name.isEmpty) {
+        setState(() => _resolvingName = true);
+        final resolved = await state.resolveSubscriptionName(
+          _platform,
+          identifier,
+        );
+        name = (resolved ?? '').trim();
+        if (name.isEmpty) name = _fallbackName(identifier).trim();
+        if (!mounted) return;
+        _nameController.text = name;
+        setState(() => _resolvingName = false);
+      }
       if (!state.settings.isConfigured) {
         await state.addLocalSubscription(
           platform: _platform,
@@ -397,6 +461,7 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
         setState(() {
           _error = error.message;
           _saving = false;
+          _resolvingName = false;
         });
       }
     } catch (error) {
@@ -404,6 +469,7 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
         setState(() {
           _error = error.toString().replaceFirst('Invalid argument(s): ', '');
           _saving = false;
+          _resolvingName = false;
         });
       }
     }
@@ -453,7 +519,22 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
                 const SizedBox(height: 20),
                 TextField(
                   controller: _nameController,
-                  decoration: const InputDecoration(labelText: '显示名称'),
+                  decoration: InputDecoration(
+                    labelText: '显示名称（可选）',
+                    hintText: '留空自动从主页提取',
+                    suffixIcon: _resolvingName
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 1.5,
+                              ),
+                            ),
+                          )
+                        : null,
+                  ),
                 ),
                 const SizedBox(height: 20),
                 TextField(

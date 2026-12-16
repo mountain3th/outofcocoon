@@ -9,6 +9,7 @@ import 'package:readhub/data/local_fetch/local_feed_store.dart';
 import 'package:readhub/data/local_fetch/local_http.dart';
 import 'package:readhub/data/local_fetch/local_item_mapper.dart';
 import 'package:readhub/data/local_fetch/local_models.dart';
+import 'package:readhub/data/local_fetch/local_subscription_name.dart';
 import 'package:readhub/data/local_fetch/local_zhihu.dart';
 import 'package:readhub/data/models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -232,5 +233,122 @@ void main() {
     expect(outcome.result.items.first.title, '一条想法');
     expect(outcome.result.items.first.link, 'https://www.zhihu.com/pin/123');
     expect(outcome.result.items.first.content, contains('想法正文'));
+  });
+
+  test('resolves Bilibili and RSS subscription names', () async {
+    final biliClient = MockClient((request) async {
+      expect(request.url.path, '/x/web-interface/card');
+      expect(request.url.queryParameters['mid'], '293191032');
+      return http.Response(
+        jsonEncode({
+          'code': 0,
+          'data': {
+            'card': {'name': '呼吸菌QAQ'},
+          },
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+    final biliResolver = LocalSubscriptionNameResolver(
+      http: DirectHttp(client: biliClient),
+      cookieReader: (_) async => '',
+    );
+    expect(
+      await biliResolver.resolve(
+        SubscriptionPlatform.bilibili,
+        'https://space.bilibili.com/293191032/video',
+      ),
+      '呼吸菌QAQ',
+    );
+
+    final rssClient = MockClient((request) async {
+      return http.Response(
+        '<?xml version="1.0"?><rss version="2.0"><channel>'
+        '<title>示例博客</title>'
+        '<item><title>文章</title><link>https://example.com/1</link></item>'
+        '</channel></rss>',
+        200,
+        headers: {'content-type': 'application/xml; charset=utf-8'},
+      );
+    });
+    final rssResolver = LocalSubscriptionNameResolver(
+      http: DirectHttp(client: rssClient),
+      cookieReader: (_) async => '',
+    );
+    expect(
+      await rssResolver.resolve(
+        SubscriptionPlatform.rss,
+        'https://example.com/feed.xml',
+      ),
+      '示例博客',
+    );
+  });
+
+  test('resolves Zhihu name via signed API then pins fallback', () async {
+    final signedRequests = <String>[];
+    final signedClient = MockClient((request) async {
+      expect(request.url.path, '/api/v4/members/xiao-peng-61-47');
+      expect(request.headers['x-zse-96'], startsWith('2.0_'));
+      signedRequests.add(request.url.path);
+      return http.Response(
+        jsonEncode({'name': '派大星皮皮'}),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+    final signedResolver = LocalSubscriptionNameResolver(
+      http: DirectHttp(client: signedClient),
+      cookieReader: (_) async => 'd_c0=abc; __zse_ck=xyz; z_c0=session',
+    );
+    expect(
+      await signedResolver.resolve(
+        SubscriptionPlatform.zhihu,
+        'https://www.zhihu.com/people/xiao-peng-61-47',
+      ),
+      '派大星皮皮',
+    );
+    expect(signedRequests, hasLength(1));
+
+    final fallbackClient = MockClient((request) async {
+      expect(request.url.path, '/pins/di-da-chui/moments');
+      return http.Response(
+        jsonEncode({
+          'data': [
+            {
+              'target': {
+                'author': {'name': '我在阳台晒腊肉'},
+              },
+            },
+          ],
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+    final fallbackResolver = LocalSubscriptionNameResolver(
+      http: DirectHttp(client: fallbackClient),
+      cookieReader: (_) async => '',
+    );
+    expect(
+      await fallbackResolver.resolve(SubscriptionPlatform.zhihu, 'di-da-chui'),
+      '我在阳台晒腊肉',
+    );
+  });
+
+  test('name resolver returns null for invalid identifiers', () async {
+    final resolver = LocalSubscriptionNameResolver(
+      http: DirectHttp(client: MockClient((_) async => http.Response('', 404))),
+      cookieReader: (_) async => '',
+    );
+    expect(
+      await resolver.resolve(SubscriptionPlatform.bilibili, 'not-a-uid'),
+      isNull,
+    );
+    expect(
+      await resolver.resolve(SubscriptionPlatform.zhihu, 'bad id!'),
+      isNull,
+    );
+    expect(await resolver.resolve(SubscriptionPlatform.bilibili, ''), isNull);
   });
 }

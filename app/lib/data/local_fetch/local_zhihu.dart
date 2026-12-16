@@ -1167,6 +1167,17 @@ class ZhihuClient {
       meta: meta,
     );
   }
+
+  /// Public profile lookup used when adding a subscription with an empty name.
+  Future<String?> fetchProfileName(String id) async {
+    final api = await _apiGetJson(
+      pathWithQuery: '/api/v4/members/$id',
+      referer: 'https://www.zhihu.com/people/$id',
+    );
+    if (!api.ok || api.decoded is! Map) return null;
+    final name = api.decoded['name']?.toString().trim();
+    return name == null || name.isEmpty ? null : name;
+  }
 }
 
 List<dynamic>? _extractDataList(dynamic decoded) {
