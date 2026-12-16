@@ -751,7 +751,7 @@ void main() {
       ),
       cookie: 'SUB=abc; SUBP=def',
     );
-    final match = await client.resolveUsername('人民日报');
+    final match = await client.resolveUsername('weibo_user');
     expect(match?.uid, '2803301701');
   });
 
@@ -770,7 +770,7 @@ void main() {
       ),
       cookie: 'SUB=abc; SUBP=def',
     );
-    expect(await client.resolveUsername('人民日报'), isNull);
+    expect(await client.resolveUsername('weibo_user'), isNull);
   });
 
   test('Weibo client keeps recent image-only posts with pictures', () async {
@@ -900,5 +900,36 @@ void main() {
     ], '123456789');
     expect(match?.userId, '5ff0e6500000000001008400');
     expect(match?.name, '');
+  });
+
+  test('Chinese Weibo nicknames skip /n/ redirect resolution', () async {
+    var requests = 0;
+    final client = WeiboClient(
+      http: DirectHttp(
+        client: MockClient((request) async {
+          requests++;
+          return http.Response('', 404);
+        }),
+      ),
+      cookie: 'SUB=abc; SUBP=def',
+    );
+    expect(await client.resolveUsername('人民日报'), isNull);
+    expect(requests, 0);
+    expect(canUseWeiboVanityPath('人民日报'), isFalse);
+    expect(canUseWeiboVanityPath('weibo_user'), isTrue);
+  });
+
+  test('sanitizes generic Weibo search labels from card nickname', () {
+    expect(sanitizeWeiboNickname('全部'), '');
+    expect(sanitizeWeiboNickname('人民日报'), '人民日报');
+    final match = findWeiboUserFromCards([
+      {
+        'id': '2803301701',
+        'name': '全部',
+        'text': '人民日报 粉丝 1.2亿',
+        'href': 'https://weibo.com/u/2803301701',
+      },
+    ], '人民日报');
+    expect(match?.uid, '2803301701');
   });
 }

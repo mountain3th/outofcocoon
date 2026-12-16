@@ -9,9 +9,10 @@ import '../core/weibo_search.dart';
 import '../data/cookie_validator.dart';
 import '../data/local_cookie_store.dart';
 
-/// Opens Weibo with the saved login cookie and resolves a username by following
-/// the normal `weibo.com/n/<name>` profile redirect, avoiding Weibo's search
-/// API which can trigger risk control and invalidate the login session.
+/// Resolves a Weibo username to a numeric UID using normal browser navigation:
+/// - ASCII usernames: follow `weibo.com/n/<name>` profile redirects
+/// - Chinese/non-ASCII nicknames: open Weibo's user search page in WebView
+/// It never calls the search API directly, avoiding risk-control logouts.
 class WeiboResolvePage extends StatefulWidget {
   const WeiboResolvePage({super.key, required this.query, this.store});
 
@@ -30,16 +31,35 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
   DateTime? _deadline;
   bool _cookiesReady = false;
   bool _resolving = false;
-  bool _triedMobile = false;
+  int _step = 0;
   bool _pageLoading = true;
   bool _finished = false;
   String? _message;
+
+  bool get _useVanityPath => canUseWeiboVanityPath(widget.query);
 
   String get _desktopProfileUrl =>
       'https://weibo.com/n/${Uri.encodeComponent(widget.query)}';
 
   String get _mobileProfileUrl =>
       'https://m.weibo.cn/n/${Uri.encodeComponent(widget.query)}';
+
+  String get _desktopSearchUrl =>
+      'https://s.weibo.com/user?q=${Uri.encodeComponent(widget.query)}';
+
+  String get _mobileSearchUrl =>
+      'https://m.weibo.cn/search?containerid=${Uri.encodeQueryComponent('100103type=3&q=${widget.query}')}';
+
+  List<String> get _steps => _useVanityPath
+      ? [
+          _desktopProfileUrl,
+          _mobileProfileUrl,
+          _desktopSearchUrl,
+          _mobileSearchUrl,
+        ]
+      : [_desktopSearchUrl, _mobileSearchUrl];
+
+  String get _initialUrl => _steps.first;
 
   @override
   void initState() {
@@ -56,7 +76,7 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
   Future<void> _prepare() async {
     await _injectCookies();
     if (!mounted) return;
-    _deadline = DateTime.now().add(const Duration(seconds: 25));
+    _deadline = DateTime.now().add(const Duration(seconds: 30));
     setState(() => _cookiesReady = true);
     _poll = Timer.periodic(
       const Duration(milliseconds: 800),
@@ -73,6 +93,7 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
       for (final url in [
         'https://m.weibo.cn/',
         'https://weibo.com/',
+        'https://s.weibo.com/',
         'https://passport.weibo.com/',
       ]) {
         final domain = url.contains('weibo.cn') ? '.weibo.cn' : '.weibo.com';
@@ -89,6 +110,14 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
         }
       }
     } catch (_) {}
+  }
+
+  Future<void> _goToStep(int step) async {
+    if (step >= _steps.length) return;
+    _step = step;
+    final controller = _controller;
+    if (controller == null) return;
+    await controller.loadUrl(urlRequest: URLRequest(url: WebUri(_steps[step])));
   }
 
   Future<void> _tryResolve() async {
@@ -131,6 +160,7 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
       for (var j = 0; j < lines.length; j++) {
         var line = lines[j].replace(/^@/, '');
         if (line.indexOf('粉丝') >= 0 || line.indexOf('关注') >= 0 || line.indexOf('微博') >= 0) continue;
+        if (line.indexOf('全部') >= 0 || line.indexOf('综合') >= 0 || line.indexOf('用户') >= 0) continue;
         if (line.length <= 30) { name = line; break; }
       }
       cards.push({ id: id, href: href, text: text.slice(0, 500), name: name });
@@ -167,18 +197,15 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
           return;
         }
         final lowerUrl = pageUrl.toLowerCase();
-        final shouldTryMobile =
-            !_triedMobile &&
-            (lowerUrl.contains('passport') ||
-                lowerUrl.contains('visitor') ||
-                DateTime.now().isAfter(
-                  _deadline!.subtract(const Duration(seconds: 15)),
-                ));
-        if (shouldTryMobile) {
-          _triedMobile = true;
-          await controller.loadUrl(
-            urlRequest: URLRequest(url: WebUri(_mobileProfileUrl)),
-          );
+        final needsNextStep =
+            lowerUrl.contains('passport') ||
+            lowerUrl.contains('visitor') ||
+            lowerUrl.contains('login') ||
+            DateTime.now().isAfter(
+              _deadline!.subtract(Duration(seconds: _useVanityPath ? 20 : 18)),
+            );
+        if (needsNextStep && _step + 1 < _steps.length) {
+          await _goToStep(_step + 1);
         }
       }
     } catch (_) {
@@ -195,6 +222,7 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
       final urls = [
         'https://m.weibo.cn/',
         'https://weibo.com/',
+        'https://s.weibo.com/',
         'https://passport.weibo.com/',
       ];
       final entries = <BrowserCookie>[];
@@ -229,22 +257,21 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
   void _retry() {
     _finished = false;
     _resolving = false;
-    _triedMobile = false;
-    _deadline = DateTime.now().add(const Duration(seconds: 25));
+    _step = 0;
+    _deadline = DateTime.now().add(const Duration(seconds: 30));
     _poll?.cancel();
     _poll = Timer.periodic(
       const Duration(milliseconds: 800),
       (_) => _tryResolve(),
     );
     if (mounted) setState(() => _message = null);
-    _controller?.loadUrl(
-      urlRequest: URLRequest(url: WebUri(_desktopProfileUrl)),
-    );
+    _controller?.loadUrl(urlRequest: URLRequest(url: WebUri(_initialUrl)));
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final searchingByNickname = !_useVanityPath;
     return Scaffold(
       appBar: AppBar(
         title: const Text('解析微博用户名'),
@@ -260,7 +287,7 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
                       children: [
                         InAppWebView(
                           initialUrlRequest: URLRequest(
-                            url: WebUri(_desktopProfileUrl),
+                            url: WebUri(_initialUrl),
                           ),
                           initialSettings: InAppWebViewSettings(
                             userAgent: cookieScraperUserAgent,
@@ -293,7 +320,10 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
               color: theme.colorScheme.surfaceContainerHighest,
               child: Text(
-                _message ?? '正在查找「@${widget.query}」的微博 UID，如果页面要求登录请先完成登录。',
+                _message ??
+                    (searchingByNickname
+                        ? '正在微博用户搜索页查找「${widget.query}」，如果页面要求登录请先完成登录。'
+                        : '正在查找「@${widget.query}」的微博 UID，如果页面要求登录请先完成登录。'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),

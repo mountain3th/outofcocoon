@@ -223,6 +223,7 @@ class WeiboClient {
   /// trigger risk control and invalidate the login session.
   Future<WeiboUserMatch?> resolveUsername(String query) async {
     if (cookie.trim().isEmpty) return null;
+    if (!canUseWeiboVanityPath(query)) return null;
     final encoded = Uri.encodeComponent(query.trim());
     final candidates = [
       'https://weibo.com/n/$encoded',

@@ -1,3 +1,28 @@
+const _genericWeiboLabels = {
+  '全部',
+  '综合',
+  '用户',
+  '实时',
+  '热门',
+  '关注',
+  '粉丝',
+  '搜索',
+  '微博',
+  '视频',
+  '图片',
+  '话题',
+};
+
+bool canUseWeiboVanityPath(String query) {
+  return RegExp(r'^[A-Za-z0-9_.-]{2,30}$').hasMatch(query.trim());
+}
+
+String sanitizeWeiboNickname(String? raw) {
+  final value = raw?.trim().replaceFirst(RegExp(r'^@'), '') ?? '';
+  if (value.isEmpty || _genericWeiboLabels.contains(value)) return '';
+  return value;
+}
+
 class WeiboUserMatch {
   const WeiboUserMatch({required this.uid, this.name, this.avatar});
 
@@ -27,15 +52,13 @@ WeiboUserMatch? findWeiboUserFromCards(List<dynamic> cards, String query) {
     if (raw is! Map) continue;
     final uid = raw['id']?.toString().trim() ?? '';
     if (uid.isEmpty || !RegExp(r'^\d{5,}$').hasMatch(uid)) continue;
-    final name = (raw['name']?.toString() ?? '')
-        .trim()
-        .replaceFirst(RegExp(r'^@'), '')
-        .toLowerCase();
+    final name = sanitizeWeiboNickname(raw['name']?.toString());
+    final normalizedName = name.toLowerCase();
     final text = (raw['text']?.toString() ?? '').toLowerCase();
     final href = (raw['href']?.toString() ?? '').toLowerCase();
-    if (name.isNotEmpty) {
-      if (name == target) {
-        return WeiboUserMatch(uid: uid, name: raw['name']?.toString().trim());
+    if (normalizedName.isNotEmpty) {
+      if (normalizedName == target) {
+        return WeiboUserMatch(uid: uid, name: name);
       }
       continue;
     }
