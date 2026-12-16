@@ -64,7 +64,11 @@ class LocalFeedService {
           if (bilibiliCookie.isNotEmpty) 'current': bilibiliCookie,
         },
       );
-      final weibo = WeiboClient(http: http, cookie: weiboCookie);
+      final weibo = WeiboClient(
+        http: http,
+        cookie: weiboCookie,
+        preferWebView: true,
+      );
       final xiaohongshu = XiaohongshuClient(
         http: http,
         cookie: xiaohongshuCookie,
