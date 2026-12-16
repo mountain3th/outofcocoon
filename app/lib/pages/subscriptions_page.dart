@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../data/api_client.dart';
 import '../data/app_state.dart';
 import '../core/profile_url.dart';
+import '../core/weibo_search.dart';
 import '../core/xiaohongshu_search.dart';
 import '../data/models.dart';
+import 'weibo_resolve_page.dart';
 import 'xiaohongshu_resolve_page.dart';
 
 class SubscriptionsPage extends StatefulWidget {
@@ -376,8 +378,7 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
       '粘贴主页 URL 或填 ID，例如 https://www.zhihu.com/people/xiao-peng-61-47',
     SubscriptionPlatform.bilibili =>
       '粘贴主页 URL 或填 UID，例如 https://space.bilibili.com/293191032',
-    SubscriptionPlatform.weibo =>
-      '粘贴主页 URL 或填 UID，例如 https://weibo.com/u/2803301701（需先在「设置 → 抓取凭证」登录微博）',
+    SubscriptionPlatform.weibo => '可填微博 UID、用户名或主页链接，例如 https://weibo.com/u/2803301701 或 https://weibo.com/n/用户名（需先登录微博）',
     SubscriptionPlatform.xiaohongshu => '粘贴主页 URL 或用户 ID，例如 https://www.xiaohongshu.com/user/profile/<id>（需先登录小红书）',
     SubscriptionPlatform.xiaoyuzhou =>
       '粘贴播客链接或 ID，例如 https://www.xiaoyuzhoufm.com/podcast/<id>',
@@ -389,7 +390,7 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
   String get _identifierHint => switch (_platform) {
     SubscriptionPlatform.zhihu => '主页 URL 或知乎 ID',
     SubscriptionPlatform.bilibili => '主页 URL 或 B站 UID',
-    SubscriptionPlatform.weibo => '主页 URL 或微博 UID',
+    SubscriptionPlatform.weibo => '微博 UID / 用户名 / 主页链接',
     SubscriptionPlatform.xiaohongshu => '小红书号 / 主页链接 / 用户 ID',
     SubscriptionPlatform.xiaoyuzhou => '播客链接或小宇宙 ID',
     SubscriptionPlatform.douban => '主页 URL 或豆瓣用户名',
@@ -490,6 +491,32 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
           if (_nameController.text.trim().isEmpty &&
               resolved.name.trim().isNotEmpty) {
             _nameController.text = resolved.name.trim();
+          }
+        }
+      }
+      if (_platform == SubscriptionPlatform.weibo) {
+        identifier = resolveLocalIdentifier(_platform, identifier);
+        if (!isWeiboUid(identifier)) {
+          if (!mounted) return;
+          final resolved = await Navigator.of(context).push<WeiboUserMatch>(
+            MaterialPageRoute<WeiboUserMatch>(
+              builder: (_) => WeiboResolvePage(query: identifier),
+            ),
+          );
+          if (!mounted) return;
+          if (resolved == null) {
+            setState(() {
+              _saving = false;
+              _error = '未能解析该微博用户名，请确认页面已登录并能打开用户主页后重试。';
+            });
+            return;
+          }
+          identifier = resolved.uid;
+          _identifierController.text = identifier;
+          if (_nameController.text.trim().isEmpty &&
+              resolved.name != null &&
+              resolved.name!.trim().isNotEmpty) {
+            _nameController.text = resolved.name!.trim();
           }
         }
       }

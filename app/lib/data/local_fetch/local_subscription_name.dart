@@ -152,6 +152,7 @@ class LocalSubscriptionNameResolver {
   }
 
   Future<String?> _resolveWeibo(DirectHttp http, String uid) async {
+    if (!isWeiboUid(uid)) return null;
     final cookie = await _readCookie(CookiePlatform.weibo) ?? '';
     if (cookie.trim().isEmpty) return null;
     return WeiboClient(http: http, cookie: cookie).fetchProfileName(uid);

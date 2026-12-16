@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:out_of_cocoon/core/cookie_utils.dart';
 import 'package:out_of_cocoon/core/profile_url.dart';
+import 'package:out_of_cocoon/core/weibo_search.dart';
 import 'package:out_of_cocoon/core/xiaohongshu_search.dart';
 import 'package:out_of_cocoon/core/text_match.dart';
 import 'package:out_of_cocoon/data/cookie_validator.dart';
@@ -69,10 +70,6 @@ void main() {
       expect(
         () =>
             resolveLocalIdentifier(SubscriptionPlatform.xiaohongshu, 'bad id'),
-        throwsArgumentError,
-      );
-      expect(
-        () => resolveLocalIdentifier(SubscriptionPlatform.weibo, 'abc'),
         throwsArgumentError,
       );
     },
@@ -621,5 +618,44 @@ void main() {
     expect(match?.name, '测试小红薯');
     expect(match?.xsecToken, 'abc');
     expect(findXiaohongshuUserFromCards(const [], '123456789'), isNull);
+  });
+
+  test('resolves Weibo usernames and profile URLs', () {
+    expect(
+      resolveLocalIdentifier(SubscriptionPlatform.weibo, '2803301701'),
+      '2803301701',
+    );
+    expect(resolveLocalIdentifier(SubscriptionPlatform.weibo, '@人民日报'), '人民日报');
+    expect(
+      resolveLocalIdentifier(
+        SubscriptionPlatform.weibo,
+        'https://weibo.com/n/%E4%BA%BA%E6%B0%91%E6%97%A5%E6%8A%A5',
+      ),
+      '人民日报',
+    );
+    expect(
+      resolveLocalIdentifier(
+        SubscriptionPlatform.weibo,
+        'https://m.weibo.cn/u/2803301701',
+      ),
+      '2803301701',
+    );
+    expect(
+      () => resolveLocalIdentifier(SubscriptionPlatform.weibo, 'bad name!'),
+      throwsArgumentError,
+    );
+    expect(
+      extractWeiboUidFromUrl('https://m.weibo.cn/u/2803301701'),
+      '2803301701',
+    );
+    final match = findWeiboUserFromCards([
+      {
+        'id': '123456789',
+        'text': '其他用户',
+        'href': 'https://m.weibo.cn/u/123456789',
+      },
+      {'id': '2803301701', 'text': '人民日报', 'href': '/u/2803301701'},
+    ], '人民日报');
+    expect(match?.uid, '2803301701');
   });
 }

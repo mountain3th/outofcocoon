@@ -11,8 +11,10 @@ final _digits = RegExp(r'^\d+$');
 final _doubanId = RegExp(r'^[A-Za-z0-9_-]+$');
 final _hex24 = RegExp(r'^[0-9a-fA-F]{24}$');
 final _xiaohongshuRedId = RegExp(r'^[A-Za-z0-9_.-]{1,30}$');
+final _weiboUsername = RegExp(r'^[A-Za-z0-9_\-\u4e00-\u9fff]{2,30}$');
 
 bool isXiaohongshuUserId(String value) => _hex24.hasMatch(value.trim());
+bool isWeiboUid(String value) => _digits.hasMatch(value.trim());
 
 String? _weiboUidFromUrl(Uri uri, List<String> segments) {
   final host = uri.host.toLowerCase();
@@ -27,7 +29,24 @@ String? _weiboUidFromUrl(Uri uri, List<String> segments) {
       _digits.hasMatch(segments[1])) {
     return segments[1];
   }
+  if (segments.length >= 2 &&
+      (segments[0] == 'n' || segments[0] == 'profile') &&
+      _weiboUsername.hasMatch(segments[1])) {
+    return segments[1];
+  }
   if (segments.isNotEmpty && _digits.hasMatch(segments[0])) return segments[0];
+  if (segments.length == 1 &&
+      !const {
+        'login',
+        'signup',
+        'home',
+        'search',
+        'setting',
+        'messages',
+      }.contains(segments[0].toLowerCase()) &&
+      _weiboUsername.hasMatch(segments[0])) {
+    return segments[0];
+  }
   return null;
 }
 
@@ -191,7 +210,9 @@ String resolveLocalIdentifier(SubscriptionPlatform platform, String raw) {
     if (platform == SubscriptionPlatform.weibo) {
       final uid = _weiboUidFromUrl(uri, segments);
       if (uid == null) {
-        throw ArgumentError('微博主页链接应形如 https://weibo.com/u/<uid>');
+        throw ArgumentError(
+          '微博主页链接应形如 https://weibo.com/u/<uid> 或 https://weibo.com/n/<用户名>',
+        );
       }
       return uid;
     }
@@ -234,10 +255,11 @@ String resolveLocalIdentifier(SubscriptionPlatform platform, String raw) {
     return trimmed;
   }
   if (platform == SubscriptionPlatform.weibo) {
-    if (!_digits.hasMatch(trimmed)) {
-      throw ArgumentError('微博 UID 必须是数字。');
+    final value = trimmed.startsWith('@') ? trimmed.substring(1) : trimmed;
+    if (!_digits.hasMatch(value) && !_weiboUsername.hasMatch(value)) {
+      throw ArgumentError('请填写微博 UID、用户名或主页链接。');
     }
-    return trimmed;
+    return value;
   }
   if (platform == SubscriptionPlatform.xiaohongshu) {
     if (!_hex24.hasMatch(trimmed) && !_xiaohongshuRedId.hasMatch(trimmed)) {

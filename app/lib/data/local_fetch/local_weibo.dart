@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../core/cookie_utils.dart';
+import '../../core/profile_url.dart';
 import 'local_http.dart';
 import 'local_models.dart';
 
@@ -23,6 +24,15 @@ class WeiboClient {
 
   Future<FetchResult> fetchUserStatuses(String uid) async {
     const route = 'weibo/statuses';
+    if (!isWeiboUid(uid)) {
+      return FetchResult(
+        route: route,
+        source: 'local',
+        ok: false,
+        items: const [],
+        error: '微博用户名需要先解析成 UID，请重新添加该订阅并填写用户名/主页链接。',
+      );
+    }
     if (cookie.trim().isEmpty) {
       return FetchResult(
         route: route,
