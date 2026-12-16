@@ -92,20 +92,19 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   }
 
   Future<void> _editChannel(Subscription subscription) async {
-    final controller = TextEditingController(
-      text: subscription.channel == '未分类' ? '' : subscription.channel,
-    );
+    var value = subscription.channel == '未分类' ? '' : subscription.channel;
     final channel = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('修改主题频道'),
-        content: TextField(
-          controller: controller,
+        content: TextFormField(
+          initialValue: value,
           autofocus: true,
           decoration: const InputDecoration(
             hintText: '如：科技 / 财经 / 学习；留空为「未分类」',
           ),
-          onSubmitted: (value) => Navigator.of(context).pop(value),
+          onChanged: (next) => value = next,
+          onFieldSubmitted: (next) => Navigator.of(context).pop(next),
         ),
         actions: [
           TextButton(
@@ -113,13 +112,12 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             child: const Text('取消'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(context).pop(controller.text),
+            onPressed: () => Navigator.of(context).pop(value),
             child: const Text('保存'),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (channel == null || !mounted) return;
     final state = AppScope.of(context);
     try {
