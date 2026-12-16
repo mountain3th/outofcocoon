@@ -57,6 +57,8 @@ class _FeedMixViewState extends State<FeedMixView> {
   late int _visibleCount = widget.pageSize;
   bool _loadingMore = false;
   int _loadGeneration = 0;
+  bool _headerVisible = true;
+  double _lastScrollOffset = 0;
 
   @override
   void initState() {
@@ -83,12 +85,29 @@ class _FeedMixViewState extends State<FeedMixView> {
   }
 
   void _onScroll() {
-    if (!mounted || _loadingMore) return;
+    if (!mounted) return;
     final controller = widget.scrollController;
     if (controller == null || !controller.hasClients) return;
     final position = controller.position;
+    final offset = position.pixels;
+    var nextHeaderVisible = _headerVisible;
+    if (offset <= 24) {
+      nextHeaderVisible = true;
+    } else {
+      final delta = offset - _lastScrollOffset;
+      if (delta > 6) {
+        nextHeaderVisible = false;
+      } else if (delta < -6) {
+        nextHeaderVisible = true;
+      }
+    }
+    _lastScrollOffset = offset;
+    if (nextHeaderVisible != _headerVisible) {
+      setState(() => _headerVisible = nextHeaderVisible);
+    }
+    if (_loadingMore) return;
     if (position.maxScrollExtent <= 0) return;
-    if (position.pixels >= position.maxScrollExtent - 320) {
+    if (offset >= position.maxScrollExtent - 320) {
       _loadMore();
     }
   }
@@ -126,6 +145,9 @@ class _FeedMixViewState extends State<FeedMixView> {
     if (oldWidget.scrollController != widget.scrollController) {
       oldWidget.scrollController?.removeListener(_onScroll);
       widget.scrollController?.addListener(_onScroll);
+      if (widget.scrollController?.hasClients ?? false) {
+        _lastScrollOffset = widget.scrollController!.offset;
+      }
     }
     if (oldWidget.items != widget.items) {
       var filtersChanged = false;
@@ -212,6 +234,7 @@ class _FeedMixViewState extends State<FeedMixView> {
     setState(() {
       _channel = result.channel;
       _type = result.type;
+      _headerVisible = true;
       _resetPagination();
       _syncFilterState();
     });
@@ -305,66 +328,116 @@ class _FeedMixViewState extends State<FeedMixView> {
         ),
       );
     }
+    final dropdownItems = <DropdownMenuItem<String>>[
+      const DropdownMenuItem(value: 'all', child: Text('全部平台')),
+      for (final platform in SubscriptionPlatform.values)
+        DropdownMenuItem(
+          value: platform.value,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: ReadHubTheme.platformColor(platform.label),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 7),
+              Text(platform.label),
+            ],
+          ),
+        ),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.only(right: 4),
-                child: Row(
+        AnimatedSize(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: _headerVisible
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _Chip(
-                      label: '全部平台',
-                      selected: _platform == null,
-                      accent: theme.colorScheme.primary,
-                      onSelected: () => _selectPlatformFilter(null),
+                    Row(
+                      children: [
+                        Container(
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: theme.colorScheme.outlineVariant,
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              key: const ValueKey('platform-filter-dropdown'),
+                              value: _platform?.value ?? 'all',
+                              isDense: true,
+                              borderRadius: BorderRadius.circular(12),
+                              icon: const Icon(
+                                Icons.expand_more_rounded,
+                                size: 20,
+                              ),
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: theme.colorScheme.onSurface,
+                              ),
+                              items: dropdownItems,
+                              onChanged: (value) {
+                                if (value == null) return;
+                                if (value == 'all') {
+                                  _selectPlatformFilter(null);
+                                } else {
+                                  _selectPlatformFilter(
+                                    SubscriptionPlatform.values.firstWhere(
+                                      (platform) => platform.value == value,
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        Tooltip(
+                          message: '筛选',
+                          child: TextButton.icon(
+                            onPressed: _openFilterSheet,
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              minimumSize: const Size(0, 36),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            icon: const Icon(Icons.tune_rounded, size: 18),
+                            label: Text(
+                              activeLabels.isEmpty
+                                  ? '筛选'
+                                  : '筛选 (${activeLabels.length})',
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    for (final platform in SubscriptionPlatform.values) ...[
-                      const SizedBox(width: 6),
-                      _Chip(
-                        label: platform.label,
-                        selected: _platform == platform,
-                        accent: ReadHubTheme.platformColor(platform.label),
-                        onSelected: () => _selectPlatformFilter(platform),
+                    if (activeLabels.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          activeLabels.join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
                       ),
-                    ],
                   ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 4),
-            Tooltip(
-              message: '筛选',
-              child: TextButton.icon(
-                onPressed: _openFilterSheet,
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 36),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                icon: const Icon(Icons.tune_rounded, size: 18),
-                label: Text(
-                  activeLabels.isEmpty ? '筛选' : '筛选 (${activeLabels.length})',
-                ),
-              ),
-            ),
-          ],
+                )
+              : const SizedBox(width: double.infinity),
         ),
-        if (activeLabels.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              activeLabels.join(' · '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.primary,
-              ),
-            ),
-          ),
         if (filteredItems.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 16),

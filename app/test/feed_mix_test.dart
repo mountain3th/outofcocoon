@@ -27,6 +27,13 @@ ReadHubItem item({
   );
 }
 
+Future<void> pickPlatform(WidgetTester tester, String label) async {
+  await tester.tap(find.byKey(const ValueKey('platform-filter-dropdown')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   final now = DateTime.utc(2026, 12, 16, 12);
 
@@ -202,13 +209,14 @@ void main() {
     expect(find.text('随机漫游'), findsNothing);
     expect(find.text('换一批'), findsNothing);
     expect(find.text('混合'), findsNothing);
-    // Platform quick-select chips live directly in the header, left side.
-    expect(find.widgetWithText(ChoiceChip, '全部平台'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, '知乎'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, 'B站'), findsOneWidget);
+    // Platform selector is a compact dropdown on the header's left side.
+    expect(
+      find.byKey(const ValueKey('platform-filter-dropdown')),
+      findsOneWidget,
+    );
+    expect(find.text('全部平台'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, '知乎'));
-    await tester.pumpAndSettle();
+    await pickPlatform(tester, '知乎');
     expect(find.text('知乎回答标题'), findsOneWidget);
     expect(find.text('知乎想法标题'), findsOneWidget);
     expect(find.text('B站视频标题'), findsNothing);
@@ -283,8 +291,7 @@ void main() {
     expect(find.text('科技B站视频'), findsOneWidget);
     expect(find.text('财经知乎想法'), findsNothing);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'B站'));
-    await tester.pumpAndSettle();
+    await pickPlatform(tester, 'B站');
     expect(find.text('科技B站视频'), findsOneWidget);
     expect(find.text('科技知乎文章'), findsNothing);
   });
@@ -425,8 +432,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'B站'));
-    await tester.pumpAndSettle();
+    await pickPlatform(tester, 'B站');
     expect(changes, [SubscriptionPlatform.bilibili]);
   });
 
@@ -461,8 +467,7 @@ void main() {
     );
     await tester.pumpWidget(build());
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'B站'));
-    await tester.pumpAndSettle();
+    await pickPlatform(tester, 'B站');
     expect(filterState.platform, SubscriptionPlatform.bilibili);
     expect(find.text('B站'), findsOneWidget);
 
@@ -472,10 +477,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('B站'), findsOneWidget);
     expect(find.text('知乎条目'), findsNothing);
-    final bilibiliChip = tester.widget<ChoiceChip>(
-      find.widgetWithText(ChoiceChip, 'B站'),
+    final dropdown = tester.widget<DropdownButton<String>>(
+      find.byKey(const ValueKey('platform-filter-dropdown')),
     );
-    expect(bilibiliChip.selected, isTrue);
+    expect(dropdown.value, SubscriptionPlatform.bilibili.value);
   });
 
   testWidgets('auto loads the next page near the bottom with a loader', (
@@ -535,4 +540,54 @@ void main() {
     expect(find.text('分页条目 44'), findsOneWidget);
     expect(find.text('已加载全部内容 · 共 45 条'), findsOneWidget);
   });
+
+  testWidgets(
+    'filter header slides away on scroll down and returns on pull down',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final items = [
+        for (var index = 0; index < 30; index++)
+          item(
+            id: 'header-$index',
+            title: '头部条目 $index',
+            url: 'https://example.com/feed/$index',
+            source: '测试源',
+            type: ItemType.article,
+            publishedAt: now.subtract(Duration(minutes: index)),
+          ),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              controller: controller,
+              child: FeedMixView(
+                items: items,
+                scrollController: controller,
+                onOpenItem: (_) async {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      const dropdownKey = ValueKey('platform-filter-dropdown');
+      expect(find.byKey(dropdownKey), findsOneWidget);
+
+      controller.jumpTo(300);
+      await tester.pumpAndSettle();
+      expect(find.byKey(dropdownKey), findsNothing);
+      expect(find.byTooltip('筛选'), findsNothing);
+
+      controller.jumpTo(120);
+      await tester.pumpAndSettle();
+      expect(find.byKey(dropdownKey), findsOneWidget);
+      expect(find.byTooltip('筛选'), findsOneWidget);
+    },
+  );
 }

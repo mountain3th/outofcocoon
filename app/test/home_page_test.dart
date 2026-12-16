@@ -78,7 +78,10 @@ void main() {
 
     expect(find.text('每日新鲜事'), findsNothing);
     expect(find.text('数据仅保存在本机'), findsNothing);
-    expect(find.widgetWithText(ChoiceChip, '全部平台'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('platform-filter-dropdown')),
+      findsOneWidget,
+    );
     expect(find.textContaining('本地 '), findsNothing);
     expect(find.byTooltip('筛选'), findsOneWidget);
     expect(find.byTooltip('回到顶部'), findsNothing);
