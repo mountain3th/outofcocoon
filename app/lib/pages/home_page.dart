@@ -181,6 +181,9 @@ class _HomePageState extends State<HomePage> {
         onSearch: _openSearch,
         onSettings: _openSettings,
         onRoam: _openRoam,
+        refreshTooltip: _selectedPlatform == null
+            ? '刷新全部平台'
+            : '仅刷新${_selectedPlatform!.label}',
         onOpenSubscriptions: _openSubscriptions,
         onOpenItem: _openItem,
         onDismissItem: _dismissItem,
@@ -210,6 +213,7 @@ class _HomePageState extends State<HomePage> {
                     onRefresh: _load,
                     onSearch: _openSearch,
                     onRoam: _openRoam,
+                    refreshTooltip: '刷新全部平台',
                     onSettings: _openSettings,
                   ),
                   const SizedBox(height: 44),
@@ -278,6 +282,7 @@ class _TopBar extends StatelessWidget {
     required this.onRefresh,
     required this.onSearch,
     required this.onRoam,
+    required this.refreshTooltip,
     required this.onSettings,
   });
 
@@ -285,6 +290,7 @@ class _TopBar extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final VoidCallback onSearch;
   final VoidCallback onRoam;
+  final String refreshTooltip;
   final VoidCallback onSettings;
 
   @override
@@ -320,7 +326,7 @@ class _TopBar extends StatelessWidget {
           icon: const Icon(Icons.search_rounded, size: 20),
         ),
         IconButton(
-          tooltip: '刷新',
+          tooltip: refreshTooltip,
           onPressed: loading ? null : () => onRefresh(),
           visualDensity: VisualDensity.compact,
           color: loading
@@ -440,6 +446,7 @@ class _LocalHomeView extends StatelessWidget {
     required this.onSearch,
     required this.onSettings,
     required this.onRoam,
+    required this.refreshTooltip,
     required this.onOpenSubscriptions,
     required this.onOpenItem,
     required this.onDismissItem,
@@ -456,6 +463,7 @@ class _LocalHomeView extends StatelessWidget {
   final VoidCallback onSearch;
   final VoidCallback onSettings;
   final VoidCallback onRoam;
+  final String refreshTooltip;
   final VoidCallback onOpenSubscriptions;
   final Future<void> Function(ReadHubItem item) onOpenItem;
   final void Function(ReadHubItem item) onDismissItem;
@@ -502,6 +510,7 @@ class _LocalHomeView extends StatelessWidget {
                     onRefresh: onRefresh,
                     onSearch: onSearch,
                     onRoam: onRoam,
+                    refreshTooltip: refreshTooltip,
                     onSettings: onSettings,
                   ),
                   const SizedBox(height: 36),

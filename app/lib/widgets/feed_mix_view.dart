@@ -414,7 +414,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                 runSpacing: 8,
                 children: [
                   _Chip(
-                    label: '混合',
+                    label: '全部平台',
                     selected: _platform == null,
                     accent: theme.colorScheme.primary,
                     onSelected: () => _selectPlatform(null),
