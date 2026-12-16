@@ -23,7 +23,9 @@ class ItemTile extends StatelessWidget {
             Row(
               children: [
                 Text(
-                  item.type.label,
+                  item.channel.trim().isEmpty || item.channel == '未分类'
+                      ? item.type.label
+                      : '${item.type.label} · ${item.channel}',
                   style: theme.textTheme.labelSmall?.copyWith(color: muted),
                 ),
                 if (item.author.isNotEmpty) ...[

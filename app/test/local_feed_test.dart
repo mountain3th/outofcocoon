@@ -69,7 +69,7 @@ void main() {
     expect(mapped.author, '我在阳台晒腊肉');
     expect(mapped.source, '我在阳台晒腊肉');
     expect(mapped.platform, SubscriptionPlatform.zhihu);
-    expect(mapped.channel, '未分类');
+    expect(mapped.channel, '财经');
     expect(mapped.firstSeenAt, now);
     final again = mapScrapedItem(item, sourceName: '我在阳台晒腊肉', now: now);
     expect(again!.id, mapped.id);
@@ -361,4 +361,33 @@ void main() {
     );
     expect(await resolver.resolve(SubscriptionPlatform.bilibili, ''), isNull);
   });
+
+  test(
+    'mapScrapedItem respects manual channel and auto-classifies otherwise',
+    () {
+      final now = DateTime.utc(2026, 12, 16, 2);
+      final item = FeedItem(
+        title: 'A股缩量行情复盘',
+        link: 'https://www.zhihu.com/question/2/answer/3',
+        author: '作者',
+        content: '<p>今天讨论仓位和指数。</p>',
+      );
+      final auto = mapScrapedItem(item, sourceName: '作者', now: now);
+      expect(auto!.channel, '财经');
+      final manual = mapScrapedItem(
+        item,
+        sourceName: '作者',
+        now: now,
+        channel: '我的频道',
+      );
+      expect(manual!.channel, '我的频道');
+      final blank = mapScrapedItem(
+        item,
+        sourceName: '作者',
+        now: now,
+        channel: '未分类',
+      );
+      expect(blank!.channel, '财经');
+    },
+  );
 }

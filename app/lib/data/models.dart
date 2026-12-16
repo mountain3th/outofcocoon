@@ -1,3 +1,5 @@
+import '../core/auto_channel.dart';
+
 enum ItemType {
   answer('answer', '回答'),
   article('article', '文章'),
@@ -197,22 +199,32 @@ class ReadHubItem {
 
   factory ReadHubItem.fromJson(Map<String, dynamic> json) {
     final url = _string(json['url']);
+    final title = _string(json['title']).trim().isEmpty
+        ? '无标题'
+        : _string(json['title']).trim();
+    final source = _string(
+      json['source'] ?? json['sourceName'] ?? json['source_name'],
+    );
+    final excerpt = _nullableString(json['excerpt']);
+    final rawChannel = _channelValue(json['channel']);
     return ReadHubItem(
       id: _string(json['id']),
-      title: _string(json['title']).trim().isEmpty
-          ? '无标题'
-          : _string(json['title']).trim(),
+      title: title,
       url: url,
       type: ItemType.parse(json['type']),
       author: _string(json['author']),
-      source: _string(
-        json['source'] ?? json['sourceName'] ?? json['source_name'],
-      ),
-      excerpt: _nullableString(json['excerpt']),
+      source: source,
+      excerpt: excerpt,
       publishedAt: _date(json['published_at'] ?? json['publishedAt']),
       firstSeenAt: _date(json['first_seen_at'] ?? json['firstSeenAt']),
       platform: _parsePlatform(json['platform']) ?? inferPlatformFromUrl(url),
-      channel: _channelValue(json['channel']),
+      channel: rawChannel == '未分类'
+          ? classifyChannelForText(
+              title: title,
+              excerpt: excerpt ?? '',
+              source: source,
+            )
+          : rawChannel,
     );
   }
 }

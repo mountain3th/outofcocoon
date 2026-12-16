@@ -1,3 +1,4 @@
+import '../../core/auto_channel.dart';
 import '../models.dart';
 import 'local_crypto.dart';
 import 'local_models.dart';
@@ -162,6 +163,11 @@ ReadHubItem? mapScrapedItem(
     publishedAt: item.publishedAt?.toLocal() ?? now,
     firstSeenAt: now,
     platform: inferPlatformFromUrl(uri),
-    channel: channel.trim().isEmpty ? '未分类' : channel.trim(),
+    channel: resolveChannel(
+      preferredChannel: channel,
+      title: title,
+      excerpt: plain,
+      source: sourceName,
+    ),
   );
 }
