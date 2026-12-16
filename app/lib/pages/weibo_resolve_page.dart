@@ -35,6 +35,7 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
   bool _pageLoading = true;
   bool _finished = false;
   String? _message;
+  List<WeiboUserMatch> _candidates = const [];
 
   bool get _useVanityPath => canUseWeiboVanityPath(widget.query);
 
@@ -143,16 +144,21 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
     for (var i = 0; i < anchors.length; i++) {
       var a = anchors[i];
       var href = a.getAttribute('href') || '';
-      var m = href.match(/(?:\/u\/|\/profile\/)(\d{5,})/);
+      var m = href.match(/(?:\/u\/|\/profile\/)(\d{5,})/) ||
+              href.match(/weibo\.com\/(\d{5,})/);
       if (!m) continue;
       var id = m[1];
       if (seen[id]) continue;
       seen[id] = 1;
-      var text = '';
-      var el = a;
+      var text = (a.innerText || a.textContent || '').trim();
+      var el = a.parentElement;
       for (var d = 0; d < 6 && el; d++) {
-        var t = el.innerText || el.textContent || '';
-        if (t && t.length >= 2) text = t;
+        var t = (el.innerText || el.textContent || '').trim();
+        if (t.length >= 2) {
+          text = t;
+          if (t.length > 260) break;
+          if (t.indexOf('粉丝') >= 0 || t.indexOf('关注') >= 0) break;
+        }
         el = el.parentElement;
       }
       var name = '';
@@ -161,6 +167,7 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
         var line = lines[j].replace(/^@/, '');
         if (line.indexOf('粉丝') >= 0 || line.indexOf('关注') >= 0 || line.indexOf('微博') >= 0) continue;
         if (line.indexOf('全部') >= 0 || line.indexOf('综合') >= 0 || line.indexOf('用户') >= 0) continue;
+        if (line.indexOf('登录') >= 0 || line.indexOf('搜索') >= 0) continue;
         if (line.length <= 30) { name = line; break; }
       }
       cards.push({ id: id, href: href, text: text.slice(0, 500), name: name });
@@ -183,18 +190,21 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
         if (uidFromUrl != null) {
           match = WeiboUserMatch(uid: uidFromUrl);
         }
-        if (match == null && decoded['cards'] is List) {
-          match = findWeiboUserFromCards(
-            List<dynamic>.from(decoded['cards'] as List),
-            widget.query,
-          );
+        if (decoded['cards'] is List) {
+          final cards = List<dynamic>.from(decoded['cards'] as List);
+          final candidates = weiboUserCandidatesFromCards(cards);
+          if (candidates.isNotEmpty &&
+              (mounted && !_sameCandidates(candidates, _candidates))) {
+            setState(() => _candidates = candidates);
+          }
+          match ??= findWeiboUserFromCards(cards, widget.query);
         }
         if (match != null) {
-          await _saveCookiesOnlyIfMissing();
-          _finished = true;
-          _poll?.cancel();
-          if (mounted) Navigator.of(context).pop(match);
+          await _finish(match);
           return;
+        }
+        if (_candidates.isNotEmpty && _message == null && mounted) {
+          setState(() => _message = '已找到候选用户，请点击下方正确账号继续。');
         }
         final lowerUrl = pageUrl.toLowerCase();
         final needsNextStep =
@@ -213,6 +223,22 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
     } finally {
       _resolving = false;
     }
+  }
+
+  bool _sameCandidates(List<WeiboUserMatch> a, List<WeiboUserMatch> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].uid != b[i].uid || a[i].name != b[i].name) return false;
+    }
+    return true;
+  }
+
+  Future<void> _finish(WeiboUserMatch match) async {
+    if (_finished) return;
+    await _saveCookiesOnlyIfMissing();
+    _finished = true;
+    _poll?.cancel();
+    if (mounted) Navigator.of(context).pop(match);
   }
 
   Future<void> _saveCookiesOnlyIfMissing() async {
@@ -264,7 +290,12 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
       const Duration(milliseconds: 800),
       (_) => _tryResolve(),
     );
-    if (mounted) setState(() => _message = null);
+    if (mounted) {
+      setState(() {
+        _message = null;
+        _candidates = const [];
+      });
+    }
     _controller?.loadUrl(urlRequest: URLRequest(url: WebUri(_initialUrl)));
   }
 
@@ -319,14 +350,38 @@ class _WeiboResolvePageState extends State<WeiboResolvePage> {
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
               color: theme.colorScheme.surfaceContainerHighest,
-              child: Text(
-                _message ??
-                    (searchingByNickname
-                        ? '正在微博用户搜索页查找「${widget.query}」，如果页面要求登录请先完成登录。'
-                        : '正在查找「@${widget.query}」的微博 UID，如果页面要求登录请先完成登录。'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _message ??
+                        (searchingByNickname
+                            ? '正在微博用户搜索页查找「${widget.query}」，如果页面要求登录请先完成登录。'
+                            : '正在查找「@${widget.query}」的微博 UID，如果页面要求登录请先完成登录。'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (_candidates.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        for (final candidate in _candidates.take(8))
+                          ActionChip(
+                            label: Text(
+                              candidate.name == null
+                                  ? 'UID ${candidate.uid}'
+                                  : '${candidate.name} (${candidate.uid})',
+                            ),
+                            onPressed: () => _finish(candidate),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
               ),
             ),
           ],

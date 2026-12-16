@@ -69,6 +69,20 @@ WeiboUserMatch? findWeiboUserFromCards(List<dynamic> cards, String query) {
   return null;
 }
 
+List<WeiboUserMatch> weiboUserCandidatesFromCards(List<dynamic> cards) {
+  final out = <WeiboUserMatch>[];
+  final seen = <String>{};
+  for (final raw in cards) {
+    if (raw is! Map) continue;
+    final uid = raw['id']?.toString().trim() ?? '';
+    if (uid.isEmpty || !RegExp(r'^\d{5,}$').hasMatch(uid)) continue;
+    if (!seen.add(uid)) continue;
+    final name = sanitizeWeiboNickname(raw['name']?.toString());
+    out.add(WeiboUserMatch(uid: uid, name: name.isEmpty ? null : name));
+  }
+  return out;
+}
+
 /// Finds a user by screen name in a Weibo mobile search API JSON payload.
 WeiboUserMatch? findWeiboUserInPayload(
   dynamic payload,
