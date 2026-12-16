@@ -230,6 +230,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(height: 10),
                 TextField(
                   controller: _baseUrlController,
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   keyboardType: TextInputType.url,
                   autocorrect: false,
                   decoration: const InputDecoration(
@@ -240,6 +242,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(height: 22),
                 TextField(
                   controller: _tokenController,
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   obscureText: _obscureToken,
                   autocorrect: false,
                   enableSuggestions: false,

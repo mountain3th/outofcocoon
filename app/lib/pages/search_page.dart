@@ -111,6 +111,8 @@ class _SearchPageState extends State<SearchPage> {
                   padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
                   child: TextField(
                     controller: _controller,
+                    onTapOutside: (_) =>
+                        FocusManager.instance.primaryFocus?.unfocus(),
                     autofocus: true,
                     textInputAction: TextInputAction.search,
                     onChanged: _onChanged,

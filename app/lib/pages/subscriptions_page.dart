@@ -561,6 +561,8 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
                 const SizedBox(height: 20),
                 TextField(
                   controller: _nameController,
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   onChanged: (value) {
                     if (_autoName != null && value.trim() != _autoName) {
                       _autoName = null;
@@ -587,6 +589,8 @@ class _AddSubscriptionPageState extends State<AddSubscriptionPage> {
                 TextField(
                   controller: _identifierController,
                   focusNode: _identifierFocus,
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   autocorrect: false,
                   textInputAction: TextInputAction.done,
                   keyboardType: _platform == SubscriptionPlatform.bilibili
