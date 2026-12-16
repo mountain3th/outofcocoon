@@ -1,4 +1,5 @@
 import '../../core/auto_channel.dart';
+import '../../core/text_match.dart';
 import '../models.dart';
 import 'local_crypto.dart';
 import 'local_models.dart';
@@ -236,12 +237,14 @@ ReadHubItem? mapScrapedItem(
   final type = detectLocalType(uri);
   final rawAuthor = normalizeWhitespace(item.author);
   final author = rawAuthor.isEmpty ? sourceName : rawAuthor;
-  final plain = normalizeWhitespace(stripHtml(item.content));
+  final plain = cleanContentText(normalizeWhitespace(stripHtml(item.content)));
   final rawTitle = normalizeWhitespace(stripHtml(item.title)).isEmpty
       ? plain
       : item.title;
-  final title = cleanLocalTitle(rawTitle, author);
-  final excerpt = localExcerpt(item.content);
+  final title = cleanContentText(cleanLocalTitle(rawTitle, author));
+  final excerpt = plain.isEmpty
+      ? null
+      : (plain.length <= 200 ? plain : '${plain.substring(0, 200)}…');
   final content = plain.isEmpty
       ? null
       : (plain.length > 12000 ? '${plain.substring(0, 12000)}…' : plain);

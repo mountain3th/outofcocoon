@@ -36,11 +36,14 @@ class ItemTile extends StatelessWidget {
     final name = item.author.trim().isNotEmpty
         ? item.author.trim()
         : item.source.trim();
-    final excerpt = item.excerpt;
+    final displayTitle = cleanContentText(item.title);
+    final excerpt = item.excerpt == null
+        ? null
+        : cleanContentText(item.excerpt!);
     final showExcerpt =
         excerpt != null &&
         excerpt.trim().isNotEmpty &&
-        !isDuplicateTitleAndBody(item.title, excerpt);
+        !isDuplicateTitleAndBody(displayTitle, excerpt);
     return InkWell(
       onTap: onTap,
       child: Opacity(
@@ -108,7 +111,7 @@ class ItemTile extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 6),
-              Text(item.title, style: theme.textTheme.titleMedium),
+              Text(displayTitle, style: theme.textTheme.titleMedium),
               if (showExcerpt) ...[
                 const SizedBox(height: 4),
                 Text(

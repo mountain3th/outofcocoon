@@ -21,6 +21,7 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
   late String _title;
   late List<String> _images;
   String? _opusUrl;
+  String? _videoUrl;
   bool _loadingContent = false;
   bool _suppressStaleBody = false;
 
@@ -43,7 +44,58 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
       _loadingContent = true;
       _suppressStaleBody = hasLegacyLinkText;
       _loadBilibiliContent();
+      return;
     }
+    _videoUrl = _findVideoUrl();
+    final hasLegacyVideoLink =
+        (_content?.contains('视频地址') ?? false) ||
+        (widget.item.excerpt?.contains('视频地址') ?? false);
+    if (_videoUrl != null &&
+        (missingContent || missingImages || hasLegacyVideoLink)) {
+      _loadingContent = true;
+      _suppressStaleBody = hasLegacyVideoLink;
+      _loadVideoContent();
+    }
+  }
+
+  String? _findVideoUrl() {
+    final sources = [
+      widget.item.url,
+      widget.item.content ?? '',
+      widget.item.excerpt ?? '',
+    ];
+    for (final source in sources) {
+      final match = RegExp(
+        r'bilibili\.com/video/(BV[0-9A-Za-z]+|av\d+)',
+        caseSensitive: false,
+      ).firstMatch(source);
+      if (match != null) {
+        return 'https://www.bilibili.com/video/${match.group(1)}';
+      }
+    }
+    return null;
+  }
+
+  Future<void> _loadVideoContent() async {
+    final url = _videoUrl;
+    if (url == null) return;
+    final details = await fetchBilibiliVideoDetails(url);
+    if (!mounted) return;
+    setState(() {
+      _loadingContent = false;
+      _suppressStaleBody = false;
+      if (details != null) {
+        if (details.title != null && details.title!.isNotEmpty) {
+          _title = details.title!;
+        }
+        if (details.content != null && details.content!.isNotEmpty) {
+          _content = details.content;
+        }
+        if (details.cover != null && details.cover!.isNotEmpty) {
+          _images = [details.cover!];
+        }
+      }
+    });
   }
 
   String? _findOpusUrl() {
@@ -113,12 +165,12 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
     final name = item.author.trim().isNotEmpty
         ? item.author.trim()
         : item.source.trim();
-    final content = _content?.trim() ?? '';
-    final excerpt = item.excerpt?.trim() ?? '';
+    final content = cleanContentText(_content ?? '');
+    final excerpt = cleanContentText(item.excerpt ?? '');
     final body = (_loadingContent && _suppressStaleBody)
         ? ''
         : (content.isNotEmpty ? content : excerpt);
-    final title = _title.trim();
+    final title = cleanContentText(_title);
     final showTitle = title.isNotEmpty && !isDuplicateTitleAndBody(title, body);
     return Scaffold(
       appBar: AppBar(title: const Text('条目详情')),
@@ -188,7 +240,7 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            '正在加载完整图文…',
+                            _videoUrl != null ? '正在加载视频内容…' : '正在加载完整图文…',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: muted,
                             ),

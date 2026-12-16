@@ -332,7 +332,7 @@ void main() {
         title: '带图的图文',
         link: 'https://www.bilibili.com/opus/1',
         author: '作者',
-        content: '<img src="//i0.hdslb.com/bfs/new_dyn/a.png"><p>正文</p><img src="https://i0.hdslb.com/bfs/new_dyn/b.png">',
+        content: '<img src="//i0.hdslb.com/bfs/new_dyn/a.png"><p>正文 收起 查看大图 向左旋转 向右旋转 实况 真实内容</p><img src="https://i0.hdslb.com/bfs/new_dyn/b.png">',
       ),
       sourceName: '作者',
       now: DateTime.utc(2026, 12, 16),
@@ -341,7 +341,10 @@ void main() {
       'https://i0.hdslb.com/bfs/new_dyn/a.png',
       'https://i0.hdslb.com/bfs/new_dyn/b.png',
     ]);
-    expect(mapped.content, '正文');
+    expect(mapped.content, '正文 真实内容');
+    expect(mapped.content, isNot(contains('收起')));
+    expect(mapped.content, isNot(contains('查看大图')));
+    expect(mapped.content, isNot(contains('实况')));
   });
 
   test(
@@ -410,6 +413,78 @@ void main() {
       );
       expect(mapped!.content, contains('opus完整正文'));
       expect(mapped.images, ['https://i0.hdslb.com/bfs/new_dyn/pic.png']);
+    },
+  );
+
+  test(
+    'bilibili dynamic video parses video metadata instead of raw link',
+    () async {
+      final client = BilibiliClient(
+        http: DirectHttp(
+          client: MockClient((request) async {
+            if (request.url.path.contains('/feed/space')) {
+              return http.Response(
+                jsonEncode({
+                  'code': 0,
+                  'data': {
+                    'items': [
+                      {
+                        'id_str': '888',
+                        'type': 'DYNAMIC_TYPE_AV',
+                        'modules': {
+                          'module_author': {'name': 'UP主', 'face': ''},
+                          'module_dynamic': {
+                            'desc': {'text': '动态说明'},
+                            'major': {
+                              'type': 'MAJOR_TYPE_ARCHIVE',
+                              'archive': {
+                                'aid': '123',
+                                'bvid': 'BV1test',
+                                'title': '视频标题',
+                                'desc': '动态里的简介',
+                                'cover':
+                                    'http://i0.hdslb.com/bfs/archive/cover.jpg',
+                              },
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                }),
+                200,
+                headers: {'content-type': 'application/json; charset=utf-8'},
+              );
+            }
+            if (request.url.path.contains('/x/web-interface/view')) {
+              return http.Response(
+                jsonEncode({
+                  'code': 0,
+                  'data': {
+                    'title': '视频标题',
+                    'desc': '接口返回的视频简介',
+                    'pic': 'http://i0.hdslb.com/bfs/archive/cover.jpg',
+                  },
+                }),
+                200,
+                headers: {'content-type': 'application/json; charset=utf-8'},
+              );
+            }
+            return http.Response('not found', 404);
+          }),
+        ),
+        configuredCookies: const {},
+      );
+      final result = await client.fetchDynamic('1');
+      expect(result.ok, isTrue);
+      final item = result.items.single;
+      expect(item.content, contains('接口返回的视频简介'));
+      expect(
+        item.content,
+        contains('https://i0.hdslb.com/bfs/archive/cover.jpg'),
+      );
+      expect(item.content, isNot(contains('视频地址')));
+      expect(item.content, isNot(contains('<iframe')));
     },
   );
 }

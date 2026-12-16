@@ -19,3 +19,19 @@ bool isDuplicateTitleAndBody(String title, String body) {
   if (shorter.length >= 12 && longer.contains(shorter)) return true;
   return false;
 }
+
+const Set<String> _contentArtifacts = {'收起', '查看大图', '向左旋转', '向右旋转', '实况'};
+
+/// Removes image-viewer / live-photo UI labels that Bilibili embeds in its
+/// opus HTML, without touching normal prose.
+String cleanContentText(String text) {
+  if (text.isEmpty) return text;
+  final kept = <String>[];
+  for (final match in RegExp(r'\S+|\s+').allMatches(text)) {
+    final token = match.group(0)!;
+    if (token.trim().isNotEmpty && _contentArtifacts.contains(token)) continue;
+    kept.add(token);
+  }
+  final out = kept.join().replaceAll(RegExp(r'[ \t]{2,}'), ' ').trim();
+  return out;
+}

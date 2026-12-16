@@ -684,6 +684,8 @@ class BilibiliClient {
     final items = <FeedItem>[];
     final opusCache =
         <String, ({String? title, String? content, List<String> images})?>{};
+    final videoCache =
+        <String, ({String? title, String? content, String? cover})?>{};
     var authorName = uid;
     var face = '';
     for (var i = 0; i < rawItems.length; i++) {
@@ -744,6 +746,54 @@ class BilibiliClient {
               details.title!.isNotEmpty) {
             title = details.title!;
           }
+        }
+      }
+      final videoMatch = RegExp(
+        r'https?://(?:www\.)?bilibili\.com/video/(BV[0-9A-Za-z]+|av\d+)',
+        caseSensitive: false,
+      ).firstMatch(content);
+      if (videoMatch != null) {
+        final videoUrl =
+            'https://www.bilibili.com/video/${videoMatch.group(1)}';
+        final details = videoCache.containsKey(videoUrl)
+            ? videoCache[videoUrl]
+            : await fetchBilibiliVideoDetails(videoUrl, http: http);
+        videoCache[videoUrl] = details;
+        final cleaned = content
+            .replaceAll(
+              RegExp(
+                r'(?:视频地址|地址)[：:]\s*<a[^>]*>[^<]*</a>',
+                caseSensitive: false,
+              ),
+              '',
+            )
+            .replaceAll(
+              RegExp(
+                r'<iframe\b[^>]*>.*?</iframe>',
+                caseSensitive: false,
+                dotAll: true,
+              ),
+              '',
+            )
+            .trim();
+        final parts = <String>[
+          if (cleaned.isNotEmpty) cleaned,
+          if (details != null &&
+              details.content != null &&
+              details.content!.isNotEmpty &&
+              !cleaned.contains(details.content!))
+            details.content!,
+          if (details != null &&
+              details.cover != null &&
+              details.cover!.isNotEmpty)
+            '<img src="${details.cover}">',
+        ];
+        content = parts.join('<br>');
+        if (title.trim().isEmpty &&
+            details != null &&
+            details.title != null &&
+            details.title!.isNotEmpty) {
+          title = details.title!;
         }
       }
       items.add(
@@ -1210,6 +1260,54 @@ fetchBilibiliOpusDetails(String url, {DirectHttp? http}) async {
       title: title == null || title.isEmpty ? null : title,
       content: content == null || content.isEmpty ? null : content,
       images: images,
+    );
+  } catch (_) {
+    return null;
+  } finally {
+    if (ownsHttp) client.close();
+  }
+}
+
+Future<({String? title, String? content, String? cover})?>
+fetchBilibiliVideoDetails(String url, {DirectHttp? http}) async {
+  final ownsHttp = http == null;
+  final client = http ?? DirectHttp();
+  try {
+    final bv = RegExp(
+      r'/video/(BV[0-9A-Za-z]+)',
+      caseSensitive: false,
+    ).firstMatch(url)?.group(1);
+    final av = RegExp(
+      r'/video/av(\d+)',
+      caseSensitive: false,
+    ).firstMatch(url)?.group(1);
+    if ((bv == null || bv.isEmpty) && (av == null || av.isEmpty)) {
+      return null;
+    }
+    final query = bv != null && bv.isNotEmpty ? 'bvid=$bv' : 'aid=$av';
+    final resp = await client.get(
+      'https://api.bilibili.com/x/web-interface/view?$query',
+      headers: {
+        'User-Agent': bilibiliUserAgent,
+        'Referer': 'https://www.bilibili.com/',
+        'Accept': 'application/json, text/plain, */*',
+      },
+    );
+    if (resp.status < 200 || resp.status >= 300) return null;
+    final decoded = jsonDecode(resp.body);
+    if (decoded is! Map || decoded['code'] != 0) return null;
+    final data = _asMap(decoded['data']);
+    var cover = data['pic']?.toString() ?? '';
+    if (cover.startsWith('//')) cover = 'https:$cover';
+    if (cover.startsWith('http://')) {
+      cover = 'https://${cover.substring('http://'.length)}';
+    }
+    final title = data['title']?.toString().trim() ?? '';
+    final desc = data['desc']?.toString().trim() ?? '';
+    return (
+      title: title.isEmpty ? null : title,
+      content: desc.isEmpty ? null : desc,
+      cover: cover.isEmpty ? null : cover,
     );
   } catch (_) {
     return null;
