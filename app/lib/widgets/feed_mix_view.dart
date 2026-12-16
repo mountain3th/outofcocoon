@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/feed_mix.dart';
+import '../core/format.dart';
 import '../core/theme.dart';
 import '../data/models.dart';
 import 'item_tile.dart';
@@ -113,10 +114,54 @@ class _FeedMixViewState extends State<FeedMixView> {
     });
   }
 
+  String _dateHeaderLabel(DateTime time) {
+    final now = DateTime.now();
+    final day = DateTime(time.year, time.month, time.day);
+    final today = DateTime(now.year, now.month, now.day);
+    final date = time.year == now.year
+        ? chineseDate(time)
+        : '${time.year}年${time.month}月${time.day}日';
+    if (day == today) return '$date · 今天';
+    if (day == today.subtract(const Duration(days: 1))) return '$date · 昨天';
+    return '$date · ${weekdayLabel(time)}';
+  }
+
+  String? _dateKey(DateTime? time) {
+    if (time == null) return null;
+    return '${time.year}-${time.month}-${time.day}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final mainItems = _filteredItems;
     final activeLabels = _activeFilterLabels;
+    final feedChildren = <Widget>[];
+    String? lastDateKey;
+    for (var index = 0; index < mainItems.length; index++) {
+      final item = mainItems[index];
+      final displayTime = item.displayTime;
+      final key = _dateKey(displayTime);
+      if (displayTime != null && key != lastDateKey) {
+        feedChildren.add(_DateHeader(label: _dateHeaderLabel(displayTime)));
+        lastDateKey = key;
+      }
+      feedChildren.add(
+        ItemTile(
+          item: item,
+          read: widget.readIds.contains(item.id),
+          onTap: () => widget.onOpenItem(item),
+          onDismiss: widget.onDismissItem == null
+              ? null
+              : () => widget.onDismissItem!(item),
+          onBlockSource: widget.onBlockSource == null
+              ? null
+              : () => widget.onBlockSource!(item),
+        ),
+      );
+      if (index != mainItems.length - 1) {
+        feedChildren.add(const Divider());
+      }
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -154,21 +199,43 @@ class _FeedMixViewState extends State<FeedMixView> {
             ),
           )
         else
-          for (var index = 0; index < mainItems.length; index++) ...[
-            ItemTile(
-              item: mainItems[index],
-              read: widget.readIds.contains(mainItems[index].id),
-              onTap: () => widget.onOpenItem(mainItems[index]),
-              onDismiss: widget.onDismissItem == null
-                  ? null
-                  : () => widget.onDismissItem!(mainItems[index]),
-              onBlockSource: widget.onBlockSource == null
-                  ? null
-                  : () => widget.onBlockSource!(mainItems[index]),
-            ),
-            if (index != mainItems.length - 1) const Divider(),
-          ],
+          ...feedChildren,
       ],
+    );
+  }
+}
+
+class _DateHeader extends StatelessWidget {
+  const _DateHeader({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 2),
+      child: Row(
+        children: [
+          Container(
+            width: 3,
+            height: 13,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primary,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -680,7 +680,38 @@ class BilibiliClient {
       );
     }
     final data = _asMap(decoded['data']);
-    final rawItems = _asList(data['items']);
+    final rawItems = <dynamic>[..._asList(data['items'])];
+    var hasMoreDynamic = data['has_more'] == true;
+    var dynamicOffset = data['offset']?.toString() ?? '';
+    var dynamicPages = 1;
+    while (hasMoreDynamic && dynamicOffset.isNotEmpty && dynamicPages < 3) {
+      await Future<void>.delayed(politeDelay);
+      final nextParams = <MapEntry<String, String>>[
+        MapEntry('offset', dynamicOffset),
+        ...params.skip(1),
+      ];
+      final nextResp = await _getJson(
+        '$endpoint?${_encodeParams(nextParams)}',
+        referer: 'https://space.bilibili.com/$uid/',
+        cookie: cookie,
+      );
+      final nextDecoded = _asMap(nextResp.decoded);
+      if (nextResp.error != null ||
+          nextResp.status != 200 ||
+          nextDecoded['code'] != 0) {
+        meta['paginationStoppedAt'] = dynamicPages + 1;
+        break;
+      }
+      final nextData = _asMap(nextDecoded['data']);
+      final nextItems = _asList(nextData['items']);
+      if (nextItems.isEmpty) break;
+      rawItems.addAll(nextItems);
+      hasMoreDynamic = nextData['has_more'] == true;
+      dynamicOffset = nextData['offset']?.toString() ?? '';
+      dynamicPages++;
+    }
+    meta['pagesFetched'] = dynamicPages;
+    meta['rawItemCount'] = rawItems.length;
     final items = <FeedItem>[];
     final opusCache =
         <String, ({String? title, String? content, List<String> images})?>{};
@@ -877,9 +908,14 @@ class BilibiliClient {
     List<Map<String, dynamic>> vlist = <Map<String, dynamic>>[];
     var usedFallback = false;
     int? lastHttpStatus;
+    String? wbiMixin;
+    List<MapEntry<String, String>> videoParamsForPage(int page) => [
+      for (final entry in baseParams)
+        MapEntry(entry.key, entry.key == 'pn' ? '$page' : entry.value),
+    ];
     try {
-      final mixin = await _getWbiMixin(uid);
-      final query = _wbiSignedQuery(baseParams, mixin);
+      wbiMixin = await _getWbiMixin(uid);
+      final query = _wbiSignedQuery(baseParams, wbiMixin);
       final url = '$endpoint?$query';
       final resp = await _getJson(
         url,
@@ -895,6 +931,35 @@ class BilibiliClient {
         final list = _asMap(data['list']);
         vlist = _asList(list['vlist']).map(_asMap).toList();
         meta['primaryCode'] = 0;
+        var videoPages = 1;
+        while (vlist.length >= 30 && videoPages < 3) {
+          final nextPage = videoPages + 1;
+          await Future<void>.delayed(politeDelay);
+          final nextQuery = _wbiSignedQuery(
+            videoParamsForPage(nextPage),
+            wbiMixin,
+          );
+          final nextResp = await _getJson(
+            '$endpoint?$nextQuery',
+            referer: 'https://space.bilibili.com/$uid',
+            origin: 'https://space.bilibili.com',
+            cookie: cookie,
+          );
+          final nextDecoded = _asMap(nextResp.decoded);
+          if (nextResp.error != null ||
+              nextResp.status != 200 ||
+              nextDecoded['code'] != 0) {
+            meta['paginationStoppedAt'] = nextPage;
+            break;
+          }
+          final nextList = _asMap(_asMap(nextDecoded['data'])['list']);
+          final pageItems = _asList(nextList['vlist']).map(_asMap).toList();
+          if (pageItems.isEmpty) break;
+          vlist.addAll(pageItems);
+          videoPages = nextPage;
+          if (pageItems.length < 30) break;
+        }
+        meta['pagesFetched'] = videoPages;
       } else {
         meta['primaryCode'] = decoded['code'];
         primaryError = _formatBiliError(resp);
@@ -1129,27 +1194,57 @@ class BilibiliClient {
     final card = await _fetchUserCard(uid);
     var authorName = card['name']?.toString() ?? '';
     if (authorName.isEmpty) authorName = uid;
-    final listResp = await _getJson(
-      '$listEndpoint?host_mid=$uid',
-      referer: 'https://space.bilibili.com/$uid/article',
-    );
-    meta['httpStatus'] = listResp.status;
-    final listJson = _asMap(listResp.decoded);
-    if (listResp.error != null ||
-        listResp.status != 200 ||
-        listJson['code'] != 0) {
-      meta['apiCode'] = listJson['code'];
-      return FetchResult(
-        route: 'bilibili/article/$uid',
-        source: 'direct',
-        ok: false,
-        items: const [],
-        httpStatus: listResp.status,
-        error: _formatBiliError(listResp),
-        meta: meta,
+    final rawItems = <dynamic>[];
+    var articleOffset = '';
+    var articlePages = 0;
+    int? firstListStatus;
+    while (articlePages < 2) {
+      final listUrl = articleOffset.isEmpty
+          ? '$listEndpoint?host_mid=$uid'
+          : '$listEndpoint?host_mid=$uid&offset=${Uri.encodeQueryComponent(articleOffset)}';
+      final listResp = await _getJson(
+        listUrl,
+        referer: 'https://space.bilibili.com/$uid/article',
       );
+      if (articlePages == 0) {
+        meta['httpStatus'] = listResp.status;
+        firstListStatus = listResp.status;
+      }
+      final listJson = _asMap(listResp.decoded);
+      if (listResp.error != null ||
+          listResp.status != 200 ||
+          listJson['code'] != 0) {
+        if (articlePages == 0) {
+          meta['apiCode'] = listJson['code'];
+          return FetchResult(
+            route: 'bilibili/article/$uid',
+            source: 'direct',
+            ok: false,
+            items: const [],
+            httpStatus: listResp.status,
+            error: _formatBiliError(listResp),
+            meta: meta,
+          );
+        }
+        meta['paginationStoppedAt'] = articlePages + 1;
+        break;
+      }
+      final listData = _asMap(listJson['data']);
+      final pageItems = _asList(listData['items']);
+      rawItems.addAll(pageItems);
+      articlePages++;
+      final nextOffset = listData['offset']?.toString() ?? '';
+      if (listData['has_more'] != true ||
+          nextOffset.isEmpty ||
+          nextOffset == articleOffset ||
+          pageItems.isEmpty) {
+        break;
+      }
+      articleOffset = nextOffset;
+      await Future<void>.delayed(politeDelay);
     }
-    final rawItems = _asList(_asMap(listJson['data'])['items']);
+    meta['pagesFetched'] = articlePages;
+    meta['rawItemCount'] = rawItems.length;
     final cookie = await _cookieFor(uid);
     final items = <FeedItem>[];
     final pageStatuses = <int?>[];
@@ -1207,7 +1302,7 @@ class BilibiliClient {
       feedLink: 'https://space.bilibili.com/$uid/article',
       feedDescription: '$authorName 的 bilibili 图文',
       items: items,
-      httpStatus: listResp.status,
+      httpStatus: firstListStatus ?? 200,
       meta: meta,
     );
   }

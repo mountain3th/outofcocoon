@@ -102,24 +102,27 @@ class DoubanClient {
         );
       }
       final referer = '$_base/people/$username/statuses';
-      final response = await http.get(
-        '$_base/rexxar/api/v2/status/user_timeline/$numericId?start=0&count=20&for_mobile=1',
-        headers: _headers(referer),
-      );
-      if (response.status != 200) {
-        return FetchResult(
-          route: route,
-          source: 'local',
-          ok: false,
-          items: const [],
-          httpStatus: response.status,
-          error: '豆瓣请求失败（HTTP ${response.status}）',
-        );
-      }
-      final decoded = jsonDecode(response.body);
-      final rawItems = decoded is Map ? decoded['items'] : null;
       final items = <FeedItem>[];
-      if (rawItems is List) {
+      for (var page = 0; page < 2; page++) {
+        final start = page * 20;
+        final response = await http.get(
+          '$_base/rexxar/api/v2/status/user_timeline/$numericId?start=$start&count=20&for_mobile=1',
+          headers: _headers(referer),
+        );
+        if (page == 0 && response.status != 200) {
+          return FetchResult(
+            route: route,
+            source: 'local',
+            ok: false,
+            items: const [],
+            httpStatus: response.status,
+            error: '豆瓣请求失败（HTTP ${response.status}）',
+          );
+        }
+        if (response.status != 200) break;
+        final decoded = jsonDecode(response.body);
+        final rawItems = decoded is Map ? decoded['items'] : null;
+        if (rawItems is! List || rawItems.isEmpty) break;
         for (final raw in rawItems) {
           if (raw is! Map) continue;
           final status = raw['status'];
@@ -147,6 +150,8 @@ class DoubanClient {
             ),
           );
         }
+        if (rawItems.length < 20) break;
+        await Future<void>.delayed(const Duration(milliseconds: 150));
       }
       return FetchResult(
         route: route,

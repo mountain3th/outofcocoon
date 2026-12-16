@@ -346,4 +346,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(dismissed, isNotEmpty);
   });
+
+  testWidgets('home feed shows one date header when each day appears', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final nowLocal = DateTime.now();
+    final items = [
+      item(
+        id: 'today-1',
+        title: '今天第一条',
+        url: 'https://www.zhihu.com/p/101',
+        source: '作者A',
+        type: ItemType.article,
+        publishedAt: nowLocal,
+      ),
+      item(
+        id: 'today-2',
+        title: '今天第二条',
+        url: 'https://www.zhihu.com/p/102',
+        source: '作者B',
+        type: ItemType.article,
+        publishedAt: nowLocal.subtract(const Duration(minutes: 5)),
+      ),
+      item(
+        id: 'yesterday-1',
+        title: '昨天第一条',
+        url: 'https://www.zhihu.com/p/103',
+        source: '作者C',
+        type: ItemType.article,
+        publishedAt: nowLocal.subtract(const Duration(days: 1)),
+      ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: FeedMixView(items: items, onOpenItem: (_) async {}),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('· 今天'), findsOneWidget);
+    expect(find.textContaining('· 昨天'), findsOneWidget);
+    expect(find.text('今天第一条'), findsOneWidget);
+    expect(find.text('今天第二条'), findsOneWidget);
+    expect(find.text('昨天第一条'), findsOneWidget);
+  });
 }
