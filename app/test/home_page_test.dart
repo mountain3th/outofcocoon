@@ -95,8 +95,10 @@ void main() {
       find.byKey(const ValueKey('platform-filter-dropdown')),
       findsNothing,
     );
+    expect(find.text('茧外'), findsNothing);
+    expect(find.byKey(const ValueKey('brand-icon')), findsNothing);
 
-    // Pull down a little: header is sticky and returns at the top of the
+    // Pull down a little: brand bar and filters return at the top of the
     // viewport even though the first item is still far above.
     await tester.drag(find.byType(ListView), const Offset(0, 160));
     await tester.pumpAndSettle();
@@ -105,6 +107,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.byTooltip('筛选'), findsOneWidget);
+    expect(find.text('茧外'), findsOneWidget);
+    expect(find.byKey(const ValueKey('brand-icon')), findsOneWidget);
     expect(find.text('第 0 条'), findsNothing);
 
     await tester.tap(find.byTooltip('回到顶部'));
