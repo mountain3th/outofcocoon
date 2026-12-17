@@ -303,13 +303,22 @@ class _TopBar extends StatelessWidget {
           icon: const Icon(Icons.search_rounded, size: 20),
         ),
         IconButton(
-          tooltip: refreshTooltip,
+          tooltip: loading ? '正在刷新…' : refreshTooltip,
           onPressed: loading ? null : () => onRefresh(),
           visualDensity: VisualDensity.compact,
           color: loading
               ? theme.colorScheme.onSurfaceVariant
               : theme.colorScheme.primary,
-          icon: const Icon(Icons.refresh_rounded, size: 20),
+          icon: loading
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: theme.colorScheme.primary,
+                  ),
+                )
+              : const Icon(Icons.refresh_rounded, size: 20),
         ),
         IconButton(
           tooltip: '设置',

@@ -37,6 +37,7 @@ class AppState extends ChangeNotifier {
   ReadHubSettings _settings = ReadHubSettings.defaults();
   LocalFeedSnapshot _local = const LocalFeedSnapshot();
   bool _localRefreshing = false;
+  Future<void>? _localRefreshFuture;
   String? _localError;
   int _revision = 0;
   bool _loaded = false;
@@ -202,8 +203,20 @@ class AppState extends ChangeNotifier {
     return _nameResolver.resolveWeiboUsername(query);
   }
 
-  Future<void> refreshLocal({SubscriptionPlatform? platform}) async {
-    if (_localRefreshing) return;
+  Future<void> refreshLocal({SubscriptionPlatform? platform}) {
+    final ongoing = _localRefreshFuture;
+    if (ongoing != null) return ongoing;
+    late final Future<void> future;
+    future = _runLocalRefresh(platform: platform).whenComplete(() {
+      if (identical(_localRefreshFuture, future)) {
+        _localRefreshFuture = null;
+      }
+    });
+    _localRefreshFuture = future;
+    return future;
+  }
+
+  Future<void> _runLocalRefresh({SubscriptionPlatform? platform}) async {
     _localRefreshing = true;
     _localError = null;
     notifyListeners();

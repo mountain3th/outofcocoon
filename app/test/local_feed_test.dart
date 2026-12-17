@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:out_of_cocoon/core/profile_url.dart';
 import 'package:out_of_cocoon/data/app_state.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_feed_service.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_feed_store.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_http.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_item_mapper.dart';
@@ -489,4 +491,43 @@ void main() {
     await state.setLocalSubscriptionEnabled(subscription.id, true);
     expect(state.visibleItems(state.local.items), hasLength(1));
   });
+
+  test('concurrent refresh calls share the same in-flight future', () async {
+    SharedPreferences.setMockInitialValues({});
+    final service = _ControlledLocalFeedService();
+    final state = AppState(localService: service);
+    await state.load();
+    var firstDone = false;
+    var secondDone = false;
+    final first = state.refreshLocal().then((_) => firstDone = true);
+    final second = state.refreshLocal().then((_) => secondDone = true);
+    await Future<void>.delayed(Duration.zero);
+    expect(service.calls, 1);
+    expect(state.localRefreshing, isTrue);
+    expect(firstDone, isFalse);
+    expect(secondDone, isFalse);
+    service.completer.complete(state.local);
+    await Future.wait([first, second]);
+    expect(firstDone, isTrue);
+    expect(secondDone, isTrue);
+    expect(state.localRefreshing, isFalse);
+    expect(service.calls, 1);
+  });
+}
+
+class _ControlledLocalFeedService extends LocalFeedService {
+  _ControlledLocalFeedService() : super(cookieReader: (_) async => null);
+
+  final completer = Completer<LocalFeedSnapshot>();
+  int calls = 0;
+
+  @override
+  Future<LocalFeedSnapshot> refresh({
+    required LocalFeedSnapshot current,
+    DateTime? now,
+    SubscriptionPlatform? platform,
+  }) {
+    calls++;
+    return completer.future;
+  }
 }
