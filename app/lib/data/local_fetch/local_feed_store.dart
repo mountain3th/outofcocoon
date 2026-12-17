@@ -39,6 +39,20 @@ class LocalFeedStatus {
   }
 }
 
+class LocalFeedError {
+  const LocalFeedError({
+    required this.key,
+    required this.name,
+    required this.message,
+  });
+
+  final String key;
+  final String name;
+  final String message;
+
+  String get display => '$name：$message';
+}
+
 class LocalFeedSnapshot {
   const LocalFeedSnapshot({
     this.subscriptions = const [],
@@ -52,7 +66,7 @@ class LocalFeedSnapshot {
   final List<LocalFeedStatus> feeds;
   final DateTime? lastSyncAt;
 
-  List<String> get errors {
+  List<LocalFeedError> get feedErrors {
     final disabledKeys = <String>{};
     for (final subscription in subscriptions) {
       if (subscription.enabled) continue;
@@ -67,9 +81,15 @@ class LocalFeedSnapshot {
         if (!disabledKeys.contains(feed.key) &&
             feed.lastError != null &&
             feed.lastError!.isNotEmpty)
-          '${feed.name}：${feed.lastError}',
+          LocalFeedError(
+            key: feed.key,
+            name: feed.name,
+            message: feed.lastError!,
+          ),
     ];
   }
+
+  List<String> get errors => [for (final error in feedErrors) error.display];
 
   LocalFeedSnapshot copyWith({
     List<Subscription>? subscriptions,

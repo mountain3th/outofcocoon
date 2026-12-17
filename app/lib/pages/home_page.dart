@@ -190,10 +190,13 @@ class _HomePageState extends State<HomePage> {
     final beforeIds = state.local.items.map((item) => item.id).toSet();
     await state.refreshLocal(platform: _selectedPlatform);
     if (!mounted) return;
-    if (state.localError != null) {
+    final unmutedErrors = state.local.feedErrors
+        .where((error) => !state.isErrorMuted(error.key))
+        .toList(growable: false);
+    if (state.localError != null && !state.isErrorMuted('__local__')) {
       _toast('本地抓取失败：${state.localError}');
-    } else if (state.local.errors.isNotEmpty) {
-      _toast(state.local.errors.first);
+    } else if (unmutedErrors.isNotEmpty) {
+      _toast(unmutedErrors.first.display);
     } else {
       final afterIds = state.local.items.map((item) => item.id).toSet();
       final added = afterIds.difference(beforeIds).length;
@@ -418,9 +421,12 @@ class _LocalHomeView extends StatelessWidget {
     final historyCount = visibleItems.length - todayItems.length;
     final items = showHistory ? visibleItems : todayItems;
     final refreshing = state.localRefreshing;
-    final errors = [
-      if (state.localError != null) state.localError!,
-      ...local.errors,
+    final errorNotices = <({String key, String text})>[
+      if (state.localError != null && !state.isErrorMuted('__local__'))
+        (key: '__local__', text: state.localError!),
+      for (final error in local.feedErrors)
+        if (!state.isErrorMuted(error.key))
+          (key: error.key, text: error.display),
     ];
     final emptyState = Padding(
       padding: const EdgeInsets.only(top: 20),
@@ -478,10 +484,69 @@ class _LocalHomeView extends StatelessWidget {
         ],
       ),
     );
+    final firstNotice = errorNotices.isEmpty ? null : errorNotices.first;
+    final noticeText = firstNotice == null
+        ? null
+        : errorNotices.length > 1
+        ? '${firstNotice.text}（另有 ${errorNotices.length - 1} 条）'
+        : firstNotice.text;
     return Scaffold(
       floatingActionButton: showBackToTop
           ? BackToTopButton(onPressed: onBackToTop)
           : null,
+      bottomNavigationBar: firstNotice == null
+          ? null
+          : SafeArea(
+              top: false,
+              child: Container(
+                key: const ValueKey('error-notice-bar'),
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHigh,
+                  border: Border(
+                    top: BorderSide(color: theme.colorScheme.outlineVariant),
+                  ),
+                ),
+                padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 18,
+                      color: theme.colorScheme.error,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        noticeText!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        state.muteError(firstNotice.key);
+                      },
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 36),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text('不再提醒'),
+                    ),
+                    IconButton(
+                      tooltip: '检查抓取凭证',
+                      onPressed: onSettings,
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.settings_outlined, size: 18),
+                    ),
+                  ],
+                ),
+              ),
+            ),
       body: SafeArea(
         bottom: false,
         child: Center(
@@ -489,32 +554,6 @@ class _LocalHomeView extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 680),
             child: Column(
               children: [
-                if (items.isNotEmpty && errors.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 4, 24, 4),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final error in errors.take(3))
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: Text(
-                              error,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.error,
-                              ),
-                            ),
-                          ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton(
-                            onPressed: onSettings,
-                            child: const Text('检查抓取凭证'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: onRefresh,
@@ -594,29 +633,6 @@ class _LocalHomeView extends StatelessWidget {
                                     56,
                                   ),
                                   children: [
-                                    if (errors.isNotEmpty) ...[
-                                      for (final error in errors.take(3))
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            bottom: 4,
-                                          ),
-                                          child: Text(
-                                            error,
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color:
-                                                      theme.colorScheme.error,
-                                                ),
-                                          ),
-                                        ),
-                                      Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: TextButton(
-                                          onPressed: onSettings,
-                                          child: const Text('检查抓取凭证'),
-                                        ),
-                                      ),
-                                    ],
                                     if (refreshing)
                                       const _LoadingLine(loading: true)
                                     else

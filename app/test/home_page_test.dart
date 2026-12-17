@@ -276,6 +276,73 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.refreshCalls, 1);
   });
+
+  testWidgets('feed error notice sits at bottom and can be muted', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'readhub.onboarding.completed.v1': true,
+    });
+    await LocalFeedStore().save(
+      const LocalFeedSnapshot(
+        subscriptions: [
+          Subscription(
+            id: 'sub-err',
+            platform: SubscriptionPlatform.xiaohongshu,
+            name: '测试小红书',
+            identifier: '5ff0e6500000000001008400',
+            sources: ['notes'],
+            includeTypes: [],
+            enabled: true,
+          ),
+        ],
+        feeds: [
+          LocalFeedStatus(
+            key: 'xiaohongshu:5ff0e6500000000001008400:notes',
+            name: '测试小红书 · 笔记',
+            lastSuccessAt: null,
+            lastError: '未获取到小红书用户数据，请确认用户 ID。',
+            itemCount: 0,
+          ),
+        ],
+      ),
+    );
+    final state = AppState(localService: _TrackingLocalFeedService());
+    await state.load();
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: ReadHubApp(state: state),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('error-notice-bar')), findsOneWidget);
+    expect(find.textContaining('未获取到小红书用户数据'), findsOneWidget);
+    expect(find.text('不再提醒'), findsOneWidget);
+
+    await tester.tap(find.text('不再提醒'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('error-notice-bar')), findsNothing);
+    expect(
+      state.isErrorMuted('xiaohongshu:5ff0e6500000000001008400:notes'),
+      isTrue,
+    );
+
+    final reloaded = AppState(localService: _TrackingLocalFeedService());
+    await reloaded.load();
+    await tester.pumpWidget(
+      AppScope(
+        state: reloaded,
+        child: ReadHubApp(state: reloaded),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('error-notice-bar')), findsNothing);
+  });
 }
 
 class _TrackingLocalFeedService extends LocalFeedService {

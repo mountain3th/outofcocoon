@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/profile_url.dart';
 import '../core/weibo_search.dart';
 import 'content_state_store.dart';
+import 'error_mute_store.dart';
 import 'local_fetch/local_feed_service.dart';
 import 'local_fetch/local_subscription_name.dart';
 import 'local_fetch/local_feed_store.dart';
@@ -18,12 +19,14 @@ class AppState extends ChangeNotifier {
     LocalSubscriptionNameResolver? nameResolver,
     ContentStateStore? contentStore,
     OnboardingStore? onboardingStore,
+    ErrorMuteStore? errorMuteStore,
   }) : _store = store ?? SettingsStore(),
        _localStore = localStore ?? LocalFeedStore(),
        _localService = localService ?? LocalFeedService(),
        _nameResolver = nameResolver ?? LocalSubscriptionNameResolver(),
        _contentStore = contentStore ?? ContentStateStore(),
-       _onboardingStore = onboardingStore ?? OnboardingStore();
+       _onboardingStore = onboardingStore ?? OnboardingStore(),
+       _errorMuteStore = errorMuteStore ?? ErrorMuteStore();
 
   final SettingsStore _store;
   final LocalFeedStore _localStore;
@@ -31,7 +34,9 @@ class AppState extends ChangeNotifier {
   final LocalSubscriptionNameResolver _nameResolver;
   final ContentStateStore _contentStore;
   final OnboardingStore _onboardingStore;
+  final ErrorMuteStore _errorMuteStore;
   Set<String> _readIds = <String>{};
+  Set<String> _mutedErrorKeys = <String>{};
   Set<String> _dismissedIds = <String>{};
   Set<String> _blockedSources = <String>{};
   ReadHubSettings _settings = ReadHubSettings.defaults();
@@ -49,6 +54,7 @@ class AppState extends ChangeNotifier {
   String? get localError => _localError;
   Set<String> get readIds => Set.unmodifiable(_readIds);
   Set<String> get blockedSources => Set.unmodifiable(_blockedSources);
+  Set<String> get mutedErrorKeys => Set.unmodifiable(_mutedErrorKeys);
   int get dismissedCount => _dismissedIds.length;
   int get revision => _revision;
   bool get loaded => _loaded;
@@ -76,6 +82,9 @@ class AppState extends ChangeNotifier {
       _blockedSources = content.blockedSources.toSet();
     } catch (_) {}
     try {
+      _mutedErrorKeys = await _errorMuteStore.load();
+    } catch (_) {}
+    try {
       _onboardingCompleted = await _onboardingStore.loadCompleted();
       if (!_onboardingCompleted &&
           (_local.subscriptions.isNotEmpty ||
@@ -96,6 +105,25 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       await _onboardingStore.saveCompleted();
+    } catch (_) {}
+  }
+
+  bool isErrorMuted(String key) => _mutedErrorKeys.contains(key);
+
+  Future<void> muteError(String key) async {
+    if (key.isEmpty || !_mutedErrorKeys.add(key)) return;
+    notifyListeners();
+    try {
+      await _errorMuteStore.save(_mutedErrorKeys);
+    } catch (_) {}
+  }
+
+  Future<void> clearMutedErrors() async {
+    if (_mutedErrorKeys.isEmpty) return;
+    _mutedErrorKeys = <String>{};
+    notifyListeners();
+    try {
+      await _errorMuteStore.save(_mutedErrorKeys);
     } catch (_) {}
   }
 
