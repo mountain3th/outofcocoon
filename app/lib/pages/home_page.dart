@@ -133,12 +133,17 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _refreshLocal() async {
     final state = AppScope.of(context);
+    final beforeIds = state.local.items.map((item) => item.id).toSet();
     await state.refreshLocal(platform: _selectedPlatform);
     if (!mounted) return;
     if (state.localError != null) {
       _toast('本地抓取失败：${state.localError}');
     } else if (state.local.errors.isNotEmpty) {
       _toast(state.local.errors.first);
+    } else {
+      final afterIds = state.local.items.map((item) => item.id).toSet();
+      final added = afterIds.difference(beforeIds).length;
+      _toast(added > 0 ? '刷新完成，新增 $added 条内容' : '刷新完成，暂无新内容');
     }
   }
 
@@ -411,14 +416,15 @@ class _LocalHomeView extends StatelessWidget {
                     ),
                   ),
                 Expanded(
-                  child: Stack(
-                    clipBehavior: Clip.hardEdge,
-                    children: [
-                      Positioned.fill(
-                        child: items.isNotEmpty
-                            ? RefreshIndicator(
-                                onRefresh: onRefresh,
-                                child: FeedMixView(
+                  child: RefreshIndicator(
+                    onRefresh: onRefresh,
+                    displacement: 16,
+                    child: Stack(
+                      clipBehavior: Clip.hardEdge,
+                      children: [
+                        Positioned.fill(
+                          child: items.isNotEmpty
+                              ? FeedMixView(
                                   items: items,
                                   showHeader: false,
                                   standaloneScroll: true,
@@ -436,11 +442,8 @@ class _LocalHomeView extends StatelessWidget {
                                       onPlatformFilterChanged,
                                   filterState: filterState,
                                   scrollController: scrollController,
-                                ),
-                              )
-                            : RefreshIndicator(
-                                onRefresh: onRefresh,
-                                child: ListView(
+                                )
+                              : ListView(
                                   controller: scrollController,
                                   physics:
                                       const AlwaysScrollableScrollPhysics(),
@@ -480,97 +483,99 @@ class _LocalHomeView extends StatelessWidget {
                                       emptyState,
                                   ],
                                 ),
-                              ),
-                      ),
-                      if (items.isNotEmpty && refreshing)
-                        const Positioned(
+                        ),
+                        if (items.isNotEmpty && refreshing)
+                          const Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            child: LinearProgressIndicator(minHeight: 2),
+                          ),
+                        Positioned(
                           top: 0,
                           left: 0,
                           right: 0,
-                          child: LinearProgressIndicator(minHeight: 2),
-                        ),
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        child: RepaintBoundary(
-                          child: ValueListenableBuilder<bool>(
-                            valueListenable: headerVisible,
-                            builder: (context, visible, _) {
-                              return IgnorePointer(
-                                ignoring: !visible,
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 180),
-                                  switchInCurve: Curves.easeOutCubic,
-                                  switchOutCurve: Curves.easeInCubic,
-                                  transitionBuilder: (child, animation) {
-                                    final tween = Tween<Offset>(
-                                      begin: const Offset(0, -1),
-                                      end: Offset.zero,
-                                    );
-                                    return SlideTransition(
-                                      position: tween.animate(animation),
-                                      child: child,
-                                    );
-                                  },
-                                  child: visible
-                                      ? Material(
-                                          key: const ValueKey(
-                                            'filter-header-visible',
-                                          ),
-                                          color: theme.colorScheme.surface,
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.stretch,
-                                            children: [
-                                              Padding(
-                                                padding:
-                                                    const EdgeInsets.fromLTRB(
-                                                      24,
-                                                      16,
-                                                      24,
-                                                      4,
-                                                    ),
-                                                child: _TopBar(
-                                                  loading: refreshing,
-                                                  onRefresh: onRefresh,
-                                                  onSearch: onSearch,
-                                                  onRoam: onRoam,
-                                                  refreshTooltip:
-                                                      refreshTooltip,
-                                                  onSettings: onSettings,
-                                                ),
-                                              ),
-                                              if (items.isNotEmpty)
+                          child: RepaintBoundary(
+                            child: ValueListenableBuilder<bool>(
+                              valueListenable: headerVisible,
+                              builder: (context, visible, _) {
+                                return IgnorePointer(
+                                  ignoring: !visible,
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 180),
+                                    switchInCurve: Curves.easeOutCubic,
+                                    switchOutCurve: Curves.easeInCubic,
+                                    transitionBuilder: (child, animation) {
+                                      final tween = Tween<Offset>(
+                                        begin: const Offset(0, -1),
+                                        end: Offset.zero,
+                                      );
+                                      return SlideTransition(
+                                        position: tween.animate(animation),
+                                        child: child,
+                                      );
+                                    },
+                                    child: visible
+                                        ? Material(
+                                            key: const ValueKey(
+                                              'filter-header-visible',
+                                            ),
+                                            color: theme.colorScheme.surface,
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
+                                              children: [
                                                 Padding(
                                                   padding:
                                                       const EdgeInsets.fromLTRB(
                                                         24,
-                                                        6,
+                                                        16,
                                                         24,
-                                                        8,
+                                                        4,
                                                       ),
-                                                  child: FeedFilterHeader(
-                                                    items: items,
-                                                    filters: filterState,
-                                                    onPlatformChanged:
-                                                        onPlatformFilterChanged,
+                                                  child: _TopBar(
+                                                    loading: refreshing,
+                                                    onRefresh: onRefresh,
+                                                    onSearch: onSearch,
+                                                    onRoam: onRoam,
+                                                    refreshTooltip:
+                                                        refreshTooltip,
+                                                    onSettings: onSettings,
                                                   ),
                                                 ),
-                                            ],
+                                                if (items.isNotEmpty)
+                                                  Padding(
+                                                    padding:
+                                                        const EdgeInsets.fromLTRB(
+                                                          24,
+                                                          6,
+                                                          24,
+                                                          8,
+                                                        ),
+                                                    child: FeedFilterHeader(
+                                                      items: items,
+                                                      filters: filterState,
+                                                      onPlatformChanged:
+                                                          onPlatformFilterChanged,
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          )
+                                        : const SizedBox.shrink(
+                                            key: ValueKey(
+                                              'filter-header-hidden',
+                                            ),
                                           ),
-                                        )
-                                      : const SizedBox.shrink(
-                                          key: ValueKey('filter-header-hidden'),
-                                        ),
-                                ),
-                              );
-                            },
+                                  ),
+                                );
+                              },
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],
