@@ -434,4 +434,59 @@ void main() {
     expect(second.id, first.id);
     expect(state.local.subscriptions, hasLength(1));
   });
+
+  test('disabling a subscription hides its items until re-enabled', () async {
+    SharedPreferences.setMockInitialValues({});
+    const subscription = Subscription(
+      id: 'local-zhihu-a',
+      platform: SubscriptionPlatform.zhihu,
+      name: '作者A',
+      identifier: 'xiao-peng-61-47',
+      sources: ['activities'],
+      includeTypes: [],
+      enabled: true,
+    );
+    final now = DateTime.utc(2026, 12, 16, 2);
+    final localItem = ReadHubItem(
+      id: 'item-a',
+      title: '作者A的条目',
+      url: 'https://www.zhihu.com/p/1',
+      type: ItemType.article,
+      author: '作者A',
+      source: '作者A',
+      excerpt: '摘要',
+      platform: SubscriptionPlatform.zhihu,
+      channel: '未分类',
+      publishedAt: now,
+      firstSeenAt: now,
+    );
+    await LocalFeedStore().save(
+      LocalFeedSnapshot(
+        subscriptions: const [subscription],
+        items: [localItem],
+        feeds: const [
+          LocalFeedStatus(
+            key: 'zhihu:xiao-peng-61-47:activities',
+            name: '作者A · 动态',
+            lastSuccessAt: null,
+            lastError: '测试错误',
+            itemCount: 0,
+          ),
+        ],
+      ),
+    );
+    final state = AppState();
+    await state.load();
+    expect(state.visibleItems(state.local.items), hasLength(1));
+    expect(await state.searchLocal('作者A'), hasLength(1));
+    expect(state.local.errors, hasLength(1));
+
+    await state.setLocalSubscriptionEnabled(subscription.id, false);
+    expect(state.visibleItems(state.local.items), isEmpty);
+    expect(await state.searchLocal('作者A'), isEmpty);
+    expect(state.local.errors, isEmpty);
+
+    await state.setLocalSubscriptionEnabled(subscription.id, true);
+    expect(state.visibleItems(state.local.items), hasLength(1));
+  });
 }

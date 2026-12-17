@@ -343,7 +343,11 @@ class _LocalHomeView extends StatelessWidget {
         children: [
           Text(
             allItems.isNotEmpty
-                ? '当前条目被「不感兴趣」或「屏蔽来源」隐藏，可在 设置 → 内容偏好 恢复。'
+                ? (local.subscriptions.any(
+                        (subscription) => !subscription.enabled,
+                      )
+                      ? '当前没有可显示内容：部分订阅已停用或条目被隐藏，可在 设置 → 订阅 重新启用，或到 内容偏好 恢复隐藏条目。'
+                      : '当前条目被「不感兴趣」或「屏蔽来源」隐藏，可在 设置 → 内容偏好 恢复。')
                 : local.subscriptions.isEmpty
                 ? '还没有本地订阅。可在「设置 → 订阅」的推荐源里一键添加常用源，或手动添加自己的订阅；需要登录的平台请先在「抓取凭证」登录。'
                 : '点击下方按钮开始抓取。知乎/B站需要先在设置里的「抓取凭证」完成登录；想法和 RSS 可以直接抓取。',

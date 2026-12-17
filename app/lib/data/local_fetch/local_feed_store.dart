@@ -52,11 +52,24 @@ class LocalFeedSnapshot {
   final List<LocalFeedStatus> feeds;
   final DateTime? lastSyncAt;
 
-  List<String> get errors => [
-    for (final feed in feeds)
-      if (feed.lastError != null && feed.lastError!.isNotEmpty)
-        '${feed.name}：${feed.lastError}',
-  ];
+  List<String> get errors {
+    final disabledKeys = <String>{};
+    for (final subscription in subscriptions) {
+      if (subscription.enabled) continue;
+      for (final source in subscription.sources) {
+        disabledKeys.add(
+          '${subscription.platform.value}:${subscription.identifier}:$source',
+        );
+      }
+    }
+    return [
+      for (final feed in feeds)
+        if (!disabledKeys.contains(feed.key) &&
+            feed.lastError != null &&
+            feed.lastError!.isNotEmpty)
+          '${feed.name}：${feed.lastError}',
+    ];
+  }
 
   LocalFeedSnapshot copyWith({
     List<Subscription>? subscriptions,

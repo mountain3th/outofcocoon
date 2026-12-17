@@ -70,10 +70,25 @@ class AppState extends ChangeNotifier {
 
   bool isRead(String id) => _readIds.contains(id);
 
+  bool _isFromDisabledSubscription(ReadHubItem item) {
+    final source = item.source.trim();
+    if (source.isEmpty) return false;
+    final platform = item.resolvedPlatform;
+    for (final subscription in _local.subscriptions) {
+      if (subscription.enabled) continue;
+      if (subscription.platform == platform &&
+          subscription.name.trim() == source) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   bool isVisible(ReadHubItem item) {
     if (_dismissedIds.contains(item.id)) return false;
     final source = item.source.trim();
     if (source.isNotEmpty && _blockedSources.contains(source)) return false;
+    if (_isFromDisabledSubscription(item)) return false;
     return true;
   }
 
@@ -194,6 +209,7 @@ class AppState extends ChangeNotifier {
     if (q.isEmpty) return const [];
     return _local.items
         .where((item) {
+          if (!isVisible(item)) return false;
           return item.title.toLowerCase().contains(q) ||
               (item.excerpt ?? '').toLowerCase().contains(q) ||
               item.author.toLowerCase().contains(q) ||
