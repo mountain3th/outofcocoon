@@ -449,7 +449,7 @@ class _CredentialTile extends StatelessWidget {
     } else if (record == null) {
       status = '未保存';
     } else if (expired) {
-      status = '已过期，请重新登录 · ${_formatSavedAt(record!.savedAt)}';
+      status = '已过期，请重新登录';
     } else if (validating) {
       status = '正在校验登录状态… · ${_formatSavedAt(record!.savedAt)}';
     } else {
