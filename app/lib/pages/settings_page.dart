@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/cookie_utils.dart';
 import '../data/app_state.dart';
+import '../data/cookie_validator.dart';
 import '../data/local_cookie_store.dart';
+import '../data/local_fetch/local_http.dart';
+import '../data/local_fetch/local_xiaohongshu.dart';
+import '../data/local_fetch/local_zhihu.dart';
 import '../data/settings.dart';
 import 'cookie_login_page.dart';
 import 'subscriptions_page.dart';
@@ -26,6 +32,9 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _credentialsUnavailable = false;
   String? _credentialMessage;
   bool _credentialMessageIsError = false;
+  final Set<CookiePlatform> _expiredCredentials = <CookiePlatform>{};
+  final Set<CookiePlatform> _validatingCredentials = <CookiePlatform>{};
+  int _validationGeneration = 0;
 
   @override
   void initState() {
@@ -54,6 +63,7 @@ class _SettingsPageState extends State<SettingsPage> {
         CookiePlatform.xiaohongshu,
       );
       if (!mounted) return;
+      final generation = ++_validationGeneration;
       setState(() {
         _zhihuRecord = zhihu;
         _bilibiliRecord = bilibili;
@@ -61,13 +71,89 @@ class _SettingsPageState extends State<SettingsPage> {
         _xiaohongshuRecord = xiaohongshu;
         _credentialsLoading = false;
         _credentialsUnavailable = false;
+        _expiredCredentials.clear();
+        _validatingCredentials.clear();
       });
+      unawaited(
+        _validateCredentials(generation, {
+          CookiePlatform.zhihu: zhihu,
+          CookiePlatform.bilibili: bilibili,
+          CookiePlatform.weibo: weibo,
+          CookiePlatform.xiaohongshu: xiaohongshu,
+        }),
+      );
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _credentialsLoading = false;
         _credentialsUnavailable = true;
       });
+    }
+  }
+
+  Future<void> _validateCredentials(
+    int generation,
+    Map<CookiePlatform, CookieRecord?> records,
+  ) async {
+    final entries = records.entries
+        .where((entry) => entry.value != null)
+        .toList(growable: false);
+    if (entries.isEmpty) return;
+    if (mounted && generation == _validationGeneration) {
+      setState(() {
+        _validatingCredentials.addAll(entries.map((entry) => entry.key));
+      });
+    }
+    await Future.wait(
+      entries.map((entry) async {
+        final expired = await _isCookieExpired(entry.key, entry.value!.cookie);
+        if (!mounted || generation != _validationGeneration) return;
+        setState(() {
+          _validatingCredentials.remove(entry.key);
+          if (expired == true) {
+            _expiredCredentials.add(entry.key);
+          } else {
+            _expiredCredentials.remove(entry.key);
+          }
+        });
+      }),
+    );
+  }
+
+  Future<bool?> _isCookieExpired(CookiePlatform platform, String cookie) async {
+    try {
+      switch (platform) {
+        case CookiePlatform.zhihu:
+          final http = DirectHttp();
+          try {
+            final client = ZhihuClient(http: http, cookiesRaw: cookie);
+            final valid = await client.validateSession();
+            return valid == null ? null : !valid;
+          } finally {
+            http.close();
+          }
+        case CookiePlatform.bilibili:
+          final result = await validateBilibiliCookie(cookie: cookie);
+          return result.expired ? true : null;
+        case CookiePlatform.weibo:
+          final result = await validateWeiboCookie(cookie: cookie);
+          return result.expired ? true : null;
+        case CookiePlatform.xiaohongshu:
+          final http = DirectHttp();
+          try {
+            final client = XiaohongshuClient(
+              http: http,
+              cookie: cookie,
+              allowWebViewFallback: false,
+            );
+            final valid = await client.validateSession();
+            return valid == null ? null : !valid;
+          } finally {
+            http.close();
+          }
+      }
+    } catch (_) {
+      return null;
     }
   }
 
@@ -149,6 +235,10 @@ class _SettingsPageState extends State<SettingsPage> {
                     record: _zhihuRecord,
                     loading: _credentialsLoading,
                     unavailable: _credentialsUnavailable,
+                    expired: _expiredCredentials.contains(CookiePlatform.zhihu),
+                    validating: _validatingCredentials.contains(
+                      CookiePlatform.zhihu,
+                    ),
                     onLogin: () {
                       _openLogin(CookiePlatform.zhihu);
                     },
@@ -161,6 +251,12 @@ class _SettingsPageState extends State<SettingsPage> {
                     record: _bilibiliRecord,
                     loading: _credentialsLoading,
                     unavailable: _credentialsUnavailable,
+                    expired: _expiredCredentials.contains(
+                      CookiePlatform.bilibili,
+                    ),
+                    validating: _validatingCredentials.contains(
+                      CookiePlatform.bilibili,
+                    ),
                     onLogin: () {
                       _openLogin(CookiePlatform.bilibili);
                     },
@@ -173,6 +269,10 @@ class _SettingsPageState extends State<SettingsPage> {
                     record: _weiboRecord,
                     loading: _credentialsLoading,
                     unavailable: _credentialsUnavailable,
+                    expired: _expiredCredentials.contains(CookiePlatform.weibo),
+                    validating: _validatingCredentials.contains(
+                      CookiePlatform.weibo,
+                    ),
                     onLogin: () {
                       _openLogin(CookiePlatform.weibo);
                     },
@@ -185,6 +285,12 @@ class _SettingsPageState extends State<SettingsPage> {
                     record: _xiaohongshuRecord,
                     loading: _credentialsLoading,
                     unavailable: _credentialsUnavailable,
+                    expired: _expiredCredentials.contains(
+                      CookiePlatform.xiaohongshu,
+                    ),
+                    validating: _validatingCredentials.contains(
+                      CookiePlatform.xiaohongshu,
+                    ),
                     onLogin: () {
                       _openLogin(CookiePlatform.xiaohongshu);
                     },
@@ -316,6 +422,8 @@ class _CredentialTile extends StatelessWidget {
     required this.record,
     required this.loading,
     required this.unavailable,
+    required this.expired,
+    required this.validating,
     required this.onLogin,
     required this.onClear,
   });
@@ -324,6 +432,8 @@ class _CredentialTile extends StatelessWidget {
   final CookieRecord? record;
   final bool loading;
   final bool unavailable;
+  final bool expired;
+  final bool validating;
   final VoidCallback onLogin;
   final VoidCallback onClear;
 
@@ -338,6 +448,10 @@ class _CredentialTile extends StatelessWidget {
       status = '当前平台安全存储不可用';
     } else if (record == null) {
       status = '未保存';
+    } else if (expired) {
+      status = '已过期，请重新登录 · ${_formatSavedAt(record!.savedAt)}';
+    } else if (validating) {
+      status = '正在校验登录状态… · ${_formatSavedAt(record!.savedAt)}';
     } else {
       final account = record!.account;
       status =
@@ -358,7 +472,10 @@ class _CredentialTile extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   status,
-                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: expired ? theme.colorScheme.error : muted,
+                    fontWeight: expired ? FontWeight.w600 : null,
+                  ),
                 ),
               ],
             ),

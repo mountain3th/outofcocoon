@@ -659,6 +659,32 @@ class ZhihuClient {
     return 'HTTP $status: ${snippet(text.isEmpty ? body : text, 180)}';
   }
 
+  /// Returns true when the saved cookie is logged in, false when the
+  /// session is missing/expired, or null when the check itself failed
+  /// (network error / unknown response).
+  Future<bool?> validateSession() async {
+    if (!hasUsableCookiePair) return false;
+    final result = await _apiGetJson(
+      pathWithQuery: '/api/v4/me',
+      referer: 'https://www.zhihu.com/',
+      needsAuth: true,
+    );
+    if (result.status == null) return null;
+    if (result.status == 401 || result.status == 403) return false;
+    if (result.status! >= 500) return null;
+    final decoded = result.decoded;
+    if (decoded is Map) {
+      if (decoded['id'] != null ||
+          decoded['url_token'] != null ||
+          decoded['name'] != null) {
+        return true;
+      }
+      if (decoded['error'] != null) return false;
+    }
+    if (!result.ok) return result.status == 400 ? false : null;
+    return null;
+  }
+
   // ---- pins -------------------------------------------------------------
 
   Future<ZhihuFetchOutcome> fetchPins(String id) async {

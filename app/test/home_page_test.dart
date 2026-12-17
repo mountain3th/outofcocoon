@@ -277,6 +277,45 @@ void main() {
     expect(service.refreshCalls, 1);
   });
 
+  testWidgets('opening home skips auto refresh if refreshed within 5 minutes', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'readhub.onboarding.completed.v1': true,
+    });
+    await LocalFeedStore().save(
+      LocalFeedSnapshot(
+        subscriptions: const [
+          Subscription(
+            id: 'sub-recent',
+            platform: SubscriptionPlatform.xiaoyuzhou,
+            name: '忽左忽右',
+            identifier: '5e4ee557418a84a0466737b7',
+            sources: ['episodes'],
+            includeTypes: [],
+            enabled: true,
+          ),
+        ],
+        lastSyncAt: DateTime.now().subtract(const Duration(minutes: 2)),
+      ),
+    );
+    final service = _TrackingLocalFeedService();
+    final state = AppState(localService: service);
+    await state.load();
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: ReadHubApp(state: state),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(service.refreshCalls, 0);
+  });
+
   testWidgets('feed error notice sits at bottom and can be muted', (
     tester,
   ) async {

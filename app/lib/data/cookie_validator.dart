@@ -11,12 +11,14 @@ class BilibiliLoginResult {
     required this.message,
     this.uname,
     this.mid,
+    this.expired = false,
   });
 
   final bool valid;
   final String message;
   final String? uname;
   final String? mid;
+  final bool expired;
 }
 
 /// Verifies a Bilibili cookie against the nav endpoint. This is the same
@@ -43,6 +45,7 @@ Future<BilibiliLoginResult> validateBilibiliCookie({
       return BilibiliLoginResult(
         valid: false,
         message: 'B站登录校验失败（HTTP ${response.statusCode}）',
+        expired: response.statusCode == 401 || response.statusCode == 403,
       );
     }
     final decoded = jsonDecode(utf8.decode(response.bodyBytes));
@@ -72,6 +75,7 @@ Future<BilibiliLoginResult> validateBilibiliCookie({
       return const BilibiliLoginResult(
         valid: false,
         message: '未检测到 B站登录态（code=-101），请先在页面完成登录',
+        expired: true,
       );
     }
     return BilibiliLoginResult(
@@ -98,11 +102,13 @@ class WeiboLoginResult {
     required this.valid,
     required this.message,
     this.account,
+    this.expired = false,
   });
 
   final bool valid;
   final String message;
   final String? account;
+  final bool expired;
 }
 
 /// Verifies a Weibo web cookie via the mobile config endpoint.
@@ -128,6 +134,7 @@ Future<WeiboLoginResult> validateWeiboCookie({
       return WeiboLoginResult(
         valid: false,
         message: '微博登录校验失败（HTTP ${response.statusCode}）',
+        expired: response.statusCode == 401 || response.statusCode == 403,
       );
     }
     final decoded = jsonDecode(utf8.decode(response.bodyBytes));
@@ -149,7 +156,11 @@ Future<WeiboLoginResult> validateWeiboCookie({
         account: name == null || name.isEmpty ? null : name,
       );
     }
-    return const WeiboLoginResult(valid: false, message: '未检测到微博登录态，请先在页面完成登录');
+    return const WeiboLoginResult(
+      valid: false,
+      message: '未检测到微博登录态，请先在页面完成登录',
+      expired: true,
+    );
   } on TimeoutException {
     return const WeiboLoginResult(valid: false, message: '微博登录校验超时，请检查网络后重试');
   } catch (_) {

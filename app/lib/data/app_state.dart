@@ -108,6 +108,14 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  bool refreshedWithin(Duration duration, {DateTime? now}) {
+    final last = _local.lastSyncAt;
+    if (last == null) return false;
+    final current = now ?? DateTime.now();
+    final diff = current.difference(last);
+    return diff < duration;
+  }
+
   bool isErrorMuted(String key) => _mutedErrorKeys.contains(key);
 
   Future<void> muteError(String key) async {

@@ -339,6 +339,7 @@ void main() {
       ),
     );
     expect(bad.valid, isFalse);
+    expect(bad.expired, isTrue);
   });
 
   test('bilibili opus helper extracts separate title and body', () async {
@@ -948,4 +949,64 @@ void main() {
       }
     }
   });
+
+  test(
+    'validateSession detects expired Zhihu and Xiaohongshu cookies',
+    () async {
+      final zhihuExpired = await ZhihuClient(
+        http: DirectHttp(
+          client: MockClient(
+            (request) async => http.Response('unauthorized', 401),
+          ),
+        ),
+        cookiesRaw: 'd_c0=a; __zse_ck=b; z_c0=c',
+      ).validateSession();
+      expect(zhihuExpired, isFalse);
+      final zhihuValid = await ZhihuClient(
+        http: DirectHttp(
+          client: MockClient(
+            (request) async => http.Response(
+              jsonEncode({'id': 'u1', 'name': '测试用户'}),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            ),
+          ),
+        ),
+        cookiesRaw: 'd_c0=a; __zse_ck=b; z_c0=c',
+      ).validateSession();
+      expect(zhihuValid, isTrue);
+      final zhihuMissing = await ZhihuClient(
+        http: DirectHttp(),
+        cookiesRaw: 'd_c0=a',
+      ).validateSession();
+      expect(zhihuMissing, isFalse);
+
+      final xhsExpired = await XiaohongshuClient(
+        http: DirectHttp(
+          client: MockClient(
+            (request) async => http.Response(
+              '<script>window.__INITIAL_STATE__={"user":{"loggedIn":false}};</script>',
+              200,
+            ),
+          ),
+        ),
+        cookie: 'web_session=abc',
+        allowWebViewFallback: false,
+      ).validateSession();
+      expect(xhsExpired, isFalse);
+      final xhsValid = await XiaohongshuClient(
+        http: DirectHttp(
+          client: MockClient(
+            (request) async => http.Response(
+              '<script>window.__INITIAL_STATE__={"user":{"loggedIn":true}};</script>',
+              200,
+            ),
+          ),
+        ),
+        cookie: 'web_session=abc',
+        allowWebViewFallback: false,
+      ).validateSession();
+      expect(xhsValid, isTrue);
+    },
+  );
 }

@@ -214,6 +214,31 @@ class XiaohongshuClient {
     return (state: state, page: page, rawNotes: rawNotes);
   }
 
+  /// Returns true when the saved XHS cookie is logged in, false when the
+  /// session is expired, or null when the check could not be determined.
+  Future<bool?> validateSession() async {
+    if (!hasXiaohongshuSessionCookie(cookie)) return false;
+    try {
+      final response = await http.get(
+        'https://www.xiaohongshu.com/explore',
+        headers: _headers,
+      );
+      if (response.status == 401 || response.status == 403) return false;
+      if (response.status != 200) return null;
+      final body = response.body;
+      final userMatch = RegExp(
+        r'"user"\s*:\s*\{[^{}]*?"loggedIn"\s*:\s*(true|false)',
+      ).firstMatch(body);
+      if (userMatch != null) return userMatch.group(1) == 'true';
+      final anyMatch = RegExp(r'"loggedIn"\s*:\s*(true|false)')
+          .firstMatch(body);
+      if (anyMatch != null) return anyMatch.group(1) == 'true';
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<FetchResult> fetchUserNotes(String userId) async {
     const route = 'xiaohongshu/notes';
     if (!isXiaohongshuUserId(userId)) {

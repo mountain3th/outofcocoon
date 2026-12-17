@@ -85,6 +85,7 @@ void main() {
     );
     expect(result.valid, isFalse);
     expect(result.message, contains('-101'));
+    expect(result.expired, isTrue);
   });
 
   test('validateBilibiliCookie reports HTTP failures', () async {
@@ -95,5 +96,6 @@ void main() {
     );
     expect(result.valid, isFalse);
     expect(result.message, contains('503'));
+    expect(result.expired, isFalse);
   });
 }
