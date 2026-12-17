@@ -282,6 +282,7 @@ class FeedMixView extends StatefulWidget {
     this.showHeader = true,
     this.standaloneScroll = false,
     this.listPadding = EdgeInsets.zero,
+    this.trailing,
   });
 
   final List<ReadHubItem> items;
@@ -296,6 +297,7 @@ class FeedMixView extends StatefulWidget {
   final bool showHeader;
   final bool standaloneScroll;
   final EdgeInsetsGeometry listPadding;
+  final Widget? trailing;
 
   @override
   State<FeedMixView> createState() => _FeedMixViewState();
@@ -577,6 +579,7 @@ class _FeedMixViewState extends State<FeedMixView> {
         )
       else
         ...feedChildren,
+      if (widget.trailing != null) widget.trailing!,
     ];
     if (widget.standaloneScroll) {
       return ListView.builder(

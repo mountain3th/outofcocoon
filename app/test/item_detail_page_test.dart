@@ -93,4 +93,73 @@ void main() {
     expect(find.text(text), findsOneWidget);
     expect(find.text('回官网查看'), findsOneWidget);
   });
+
+  testWidgets('detail page strips HTML junk and keeps inline images', (
+    tester,
+  ) async {
+    final item = ReadHubItem(
+      id: 'detail-html',
+      title: 'HTML 条目',
+      url: 'https://example.com/post/1',
+      type: ItemType.article,
+      author: '作者',
+      source: '作者',
+      excerpt: '摘要',
+      content:
+          '<div>第一段正文<script>alert("bad")</script></div>'
+          '<p>第二段<br>换行</p>'
+          '<img src="https://example.com/a.jpg">'
+          '<style>.x{color:red}</style>',
+      publishedAt: DateTime(2026, 12, 16, 10),
+      firstSeenAt: DateTime(2026, 12, 16, 10),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ReadHubTheme.light(),
+        home: ItemDetailPage(item: item),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('第一段正文'), findsOneWidget);
+    expect(find.textContaining('第二段'), findsOneWidget);
+    expect(find.textContaining('alert'), findsNothing);
+    expect(find.textContaining('color:red'), findsNothing);
+    expect(find.byType(Image), findsOneWidget);
+  });
+
+  testWidgets('detail page adjusts font size and line height', (tester) async {
+    final item = ReadHubItem(
+      id: 'detail-reader',
+      title: '阅读设置条目',
+      url: 'https://example.com/post/2',
+      type: ItemType.article,
+      author: '作者',
+      source: '作者',
+      excerpt: '摘要',
+      content: '正文内容',
+      publishedAt: DateTime(2026, 12, 16, 10),
+      firstSeenAt: DateTime(2026, 12, 16, 10),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ReadHubTheme.light(),
+        home: ItemDetailPage(item: item),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('阅读设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('字号'), findsOneWidget);
+    expect(find.text('行距'), findsOneWidget);
+    expect(find.text('15'), findsOneWidget);
+    await tester.tap(find.byTooltip('增大字号'));
+    await tester.pump();
+    expect(find.text('16'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, '宽松'));
+    await tester.pump();
+    final chip = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, '宽松'),
+    );
+    expect(chip.selected, isTrue);
+  });
 }

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:out_of_cocoon/app.dart';
 import 'package:out_of_cocoon/data/app_state.dart';
+import 'package:out_of_cocoon/data/local_fetch/local_feed_service.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_feed_store.dart';
 import 'package:out_of_cocoon/data/models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,7 +16,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'readhub.onboarding.completed.v1': true,
+    });
     final state = AppState();
     await state.load();
 
@@ -52,6 +55,7 @@ void main() {
 
     SharedPreferences.setMockInitialValues({});
     final now = DateTime.now();
+    final todayNoon = DateTime(now.year, now.month, now.day, 12);
     final items = List.generate(
       30,
       (index) => ReadHubItem(
@@ -62,8 +66,8 @@ void main() {
         author: '作者$index',
         source: '作者$index',
         excerpt: '摘要内容 $index',
-        publishedAt: now.subtract(Duration(minutes: index)),
-        firstSeenAt: now.subtract(Duration(minutes: index)),
+        publishedAt: todayNoon.subtract(Duration(minutes: index)),
+        firstSeenAt: todayNoon.subtract(Duration(minutes: index)),
       ),
     );
     await LocalFeedStore().save(LocalFeedSnapshot(items: items));
@@ -123,7 +127,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'readhub.onboarding.completed.v1': true,
+    });
     final state = AppState();
     await state.load();
     await tester.pumpWidget(
@@ -142,4 +148,148 @@ void main() {
     expect(find.textContaining('忽左忽右'), findsOneWidget);
     expect(find.text('添加合集'), findsNWidgets(4));
   });
+
+  testWidgets('first run shows onboarding and opens recommended sources', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final state = AppState();
+    await state.load();
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: ReadHubApp(state: state),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('欢迎使用茧外'), findsOneWidget);
+    expect(find.text('去添加推荐合集'), findsOneWidget);
+    expect(find.text('去登录抓取凭证'), findsOneWidget);
+
+    await tester.tap(find.text('去添加推荐合集'));
+    await tester.pumpAndSettle();
+    expect(find.text('推荐合集'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('readhub.onboarding.completed.v1'), isTrue);
+  });
+
+  testWidgets('home shows today only until history is requested', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'readhub.onboarding.completed.v1': true,
+    });
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day, 10);
+    final yesterday = today.subtract(const Duration(days: 1));
+    final items = [
+      ReadHubItem(
+        id: 'today-item',
+        title: '今天的条目',
+        url: 'https://www.zhihu.com/p/today',
+        type: ItemType.article,
+        author: '作者',
+        source: '作者',
+        excerpt: '摘要',
+        publishedAt: today,
+        firstSeenAt: today,
+      ),
+      ReadHubItem(
+        id: 'old-item',
+        title: '昨天的历史条目',
+        url: 'https://www.zhihu.com/p/old',
+        type: ItemType.article,
+        author: '作者',
+        source: '作者',
+        excerpt: '摘要',
+        publishedAt: yesterday,
+        firstSeenAt: yesterday,
+      ),
+    ];
+    await LocalFeedStore().save(LocalFeedSnapshot(items: items));
+    final state = AppState();
+    await state.load();
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: ReadHubApp(state: state),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('今天的条目'), findsOneWidget);
+    expect(find.text('昨天的历史条目'), findsNothing);
+    expect(find.text('回看历史数据（1 条）'), findsOneWidget);
+
+    await tester.tap(find.text('回看历史数据（1 条）'));
+    await tester.pumpAndSettle();
+    expect(find.text('今天的条目'), findsOneWidget);
+    expect(find.text('昨天的历史条目'), findsOneWidget);
+    expect(find.text('仅看今天'), findsOneWidget);
+
+    await tester.tap(find.text('仅看今天'));
+    await tester.pumpAndSettle();
+    expect(find.text('昨天的历史条目'), findsNothing);
+  });
+
+  testWidgets('opening home triggers background refresh when subscribed', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'readhub.onboarding.completed.v1': true,
+    });
+    await LocalFeedStore().save(
+      const LocalFeedSnapshot(
+        subscriptions: [
+          Subscription(
+            id: 'sub-1',
+            platform: SubscriptionPlatform.xiaoyuzhou,
+            name: '忽左忽右',
+            identifier: '5e4ee557418a84a0466737b7',
+            sources: ['episodes'],
+            includeTypes: [],
+            enabled: true,
+          ),
+        ],
+      ),
+    );
+    final service = _TrackingLocalFeedService();
+    final state = AppState(localService: service);
+    await state.load();
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: ReadHubApp(state: state),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(service.refreshCalls, 1);
+  });
+}
+
+class _TrackingLocalFeedService extends LocalFeedService {
+  _TrackingLocalFeedService() : super(cookieReader: (_) async => null);
+
+  int refreshCalls = 0;
+
+  @override
+  Future<LocalFeedSnapshot> refresh({
+    required LocalFeedSnapshot current,
+    DateTime? now,
+    SubscriptionPlatform? platform,
+  }) async {
+    refreshCalls++;
+    return current;
+  }
 }

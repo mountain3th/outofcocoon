@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/app_state.dart';
@@ -25,11 +27,63 @@ class _HomePageState extends State<HomePage> {
   final _filterHeaderVisible = ValueNotifier<bool>(true);
   double _lastScrollOffset = 0;
   double _scrollDirectionDelta = 0;
+  bool _showHistory = false;
+  bool _onboardingChecked = false;
+  bool _autoRefreshRequested = false;
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_onboardingChecked) return;
+    final state = AppScope.of(context);
+    if (!state.loaded) return;
+    _onboardingChecked = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final state = AppScope.of(context);
+      if (state.shouldShowOnboarding) {
+        _showOnboarding();
+      } else {
+        _autoRefreshIfNeeded();
+      }
+    });
+  }
+
+  void _autoRefreshIfNeeded() {
+    if (_autoRefreshRequested) return;
+    final state = AppScope.of(context);
+    if (!state.loaded) return;
+    if (!state.local.subscriptions.any(
+      (subscription) => subscription.enabled,
+    )) {
+      return;
+    }
+    _autoRefreshRequested = true;
+    unawaited(state.refreshLocal());
+  }
+
+  Future<void> _showOnboarding() async {
+    final action = await showDialog<_OnboardingAction>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const _OnboardingDialog(),
+    );
+    if (!mounted) return;
+    await AppScope.of(context).completeOnboarding();
+    if (!mounted) return;
+    if (action == _OnboardingAction.subscriptions) {
+      await _openSubscriptions();
+    } else if (action == _OnboardingAction.credentials) {
+      await _openSettings();
+    }
+    if (!mounted) return;
+    _autoRefreshIfNeeded();
   }
 
   @override
@@ -169,6 +223,9 @@ class _HomePageState extends State<HomePage> {
       onBlockSource: _blockSource,
       onPlatformFilterChanged: _onPlatformFilterChanged,
       filterState: _feedFilterState,
+      showHistory: _showHistory,
+      onShowHistory: () => setState(() => _showHistory = true),
+      onShowToday: () => setState(() => _showHistory = false),
     );
   }
 }
@@ -305,6 +362,9 @@ class _LocalHomeView extends StatelessWidget {
     required this.onBlockSource,
     required this.onPlatformFilterChanged,
     required this.filterState,
+    required this.showHistory,
+    required this.onShowHistory,
+    required this.onShowToday,
   });
 
   final AppState state;
@@ -323,6 +383,9 @@ class _LocalHomeView extends StatelessWidget {
   final void Function(ReadHubItem item) onBlockSource;
   final ValueChanged<SubscriptionPlatform?> onPlatformFilterChanged;
   final FeedFilterState filterState;
+  final bool showHistory;
+  final VoidCallback onShowHistory;
+  final VoidCallback onShowToday;
 
   @override
   Widget build(BuildContext context) {
@@ -330,7 +393,21 @@ class _LocalHomeView extends StatelessWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     final local = state.local;
     final allItems = local.items;
-    final items = state.visibleItems(allItems);
+    final visibleItems = state.visibleItems(allItems);
+    final now = DateTime.now();
+    bool isToday(DateTime? time) {
+      if (time == null) return false;
+      final localTime = time.toLocal();
+      return localTime.year == now.year &&
+          localTime.month == now.month &&
+          localTime.day == now.day;
+    }
+
+    final todayItems = visibleItems
+        .where((item) => isToday(item.displayTime))
+        .toList(growable: false);
+    final historyCount = visibleItems.length - todayItems.length;
+    final items = showHistory ? visibleItems : todayItems;
     final refreshing = state.localRefreshing;
     final errors = [
       if (state.localError != null) state.localError!,
@@ -342,18 +419,28 @@ class _LocalHomeView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            allItems.isNotEmpty
+            allItems.isEmpty
+                ? (local.subscriptions.isEmpty
+                      ? '还没有本地订阅。可在「设置 → 订阅」的推荐源里一键添加常用源，或手动添加自己的订阅；需要登录的平台请先在「抓取凭证」登录。'
+                      : '点击下方按钮开始抓取。知乎/B站需要先在设置里的「抓取凭证」完成登录；想法和 RSS 可以直接抓取。')
+                : visibleItems.isEmpty
                 ? (local.subscriptions.any(
                         (subscription) => !subscription.enabled,
                       )
                       ? '当前没有可显示内容：部分订阅已停用或条目被隐藏，可在 设置 → 订阅 重新启用，或到 内容偏好 恢复隐藏条目。'
                       : '当前条目被「不感兴趣」或「屏蔽来源」隐藏，可在 设置 → 内容偏好 恢复。')
-                : local.subscriptions.isEmpty
-                ? '还没有本地订阅。可在「设置 → 订阅」的推荐源里一键添加常用源，或手动添加自己的订阅；需要登录的平台请先在「抓取凭证」登录。'
-                : '点击下方按钮开始抓取。知乎/B站需要先在设置里的「抓取凭证」完成登录；想法和 RSS 可以直接抓取。',
+                : '今天暂无新内容。',
             style: theme.textTheme.bodySmall?.copyWith(color: muted),
           ),
           const SizedBox(height: 20),
+          if (!showHistory && historyCount > 0) ...[
+            OutlinedButton.icon(
+              onPressed: onShowHistory,
+              icon: const Icon(Icons.history_rounded, size: 18),
+              label: Text('回看历史数据（$historyCount 条）'),
+            ),
+            const SizedBox(height: 10),
+          ],
           if (local.subscriptions.isNotEmpty) ...[
             FilledButton(
               onPressed: () {
@@ -429,6 +516,9 @@ class _LocalHomeView extends StatelessWidget {
                         Positioned.fill(
                           child: items.isNotEmpty
                               ? FeedMixView(
+                                  key: ValueKey(
+                                    showHistory ? 'feed-history' : 'feed-today',
+                                  ),
                                   items: items,
                                   showHeader: false,
                                   standaloneScroll: true,
@@ -446,6 +536,43 @@ class _LocalHomeView extends StatelessWidget {
                                       onPlatformFilterChanged,
                                   filterState: filterState,
                                   scrollController: scrollController,
+                                  trailing: showHistory
+                                      ? Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 4,
+                                            bottom: 12,
+                                          ),
+                                          child: Center(
+                                            child: OutlinedButton.icon(
+                                              onPressed: onShowToday,
+                                              icon: const Icon(
+                                                Icons.today_rounded,
+                                                size: 18,
+                                              ),
+                                              label: const Text('仅看今天'),
+                                            ),
+                                          ),
+                                        )
+                                      : historyCount > 0
+                                      ? Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 4,
+                                            bottom: 12,
+                                          ),
+                                          child: Center(
+                                            child: OutlinedButton.icon(
+                                              onPressed: onShowHistory,
+                                              icon: const Icon(
+                                                Icons.history_rounded,
+                                                size: 18,
+                                              ),
+                                              label: Text(
+                                                '回看历史数据（$historyCount 条）',
+                                              ),
+                                            ),
+                                          ),
+                                        )
+                                      : null,
                                 )
                               : ListView(
                                   controller: scrollController,
@@ -586,6 +713,151 @@ class _LocalHomeView extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+enum _OnboardingAction { skip, subscriptions, credentials }
+
+class _OnboardingDialog extends StatelessWidget {
+  const _OnboardingDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.asset(
+                      'assets/branding/app_icon.png',
+                      width: 42,
+                      height: 42,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      '欢迎使用茧外',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                '茧外在手机本地直接抓取和浏览内容，不需要服务器，也不需要注册账号。',
+                style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+              ),
+              const SizedBox(height: 16),
+              const _OnboardingStep(
+                icon: Icons.auto_awesome_outlined,
+                title: '先添加常用合集',
+                description: '在「订阅」顶部选一个免登录合集，B站、小宇宙、豆瓣等源一键加入并后台抓取。',
+              ),
+              const _OnboardingStep(
+                icon: Icons.lock_open_rounded,
+                title: '需要登录的平台',
+                description: '知乎、微博、小红书先在「抓取凭证」用内置网页登录，Cookie 只保存在本机。',
+              ),
+              const _OnboardingStep(
+                icon: Icons.today_rounded,
+                title: '只看今天的新内容',
+                description: '首页默认只展示当天条目，点底部「回看历史数据」再查看旧内容；下拉即可刷新。',
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () =>
+                      Navigator.of(context)
+                          .pop(_OnboardingAction.subscriptions),
+                  child: const Text('去添加推荐合集'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () =>
+                      Navigator.of(context).pop(_OnboardingAction.credentials),
+                  child: const Text('去登录抓取凭证'),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () =>
+                      Navigator.of(context).pop(_OnboardingAction.skip),
+                  child: const Text('先逛逛'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OnboardingStep extends StatelessWidget {
+  const _OnboardingStep({
+    required this.icon,
+    required this.title,
+    required this.description,
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: theme.colorScheme.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  description,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -6,6 +6,7 @@ import 'content_state_store.dart';
 import 'local_fetch/local_feed_service.dart';
 import 'local_fetch/local_subscription_name.dart';
 import 'local_fetch/local_feed_store.dart';
+import 'onboarding_store.dart';
 import 'models.dart';
 import 'settings.dart';
 
@@ -16,17 +17,20 @@ class AppState extends ChangeNotifier {
     LocalFeedService? localService,
     LocalSubscriptionNameResolver? nameResolver,
     ContentStateStore? contentStore,
+    OnboardingStore? onboardingStore,
   }) : _store = store ?? SettingsStore(),
        _localStore = localStore ?? LocalFeedStore(),
        _localService = localService ?? LocalFeedService(),
        _nameResolver = nameResolver ?? LocalSubscriptionNameResolver(),
-       _contentStore = contentStore ?? ContentStateStore();
+       _contentStore = contentStore ?? ContentStateStore(),
+       _onboardingStore = onboardingStore ?? OnboardingStore();
 
   final SettingsStore _store;
   final LocalFeedStore _localStore;
   final LocalFeedService _localService;
   final LocalSubscriptionNameResolver _nameResolver;
   final ContentStateStore _contentStore;
+  final OnboardingStore _onboardingStore;
   Set<String> _readIds = <String>{};
   Set<String> _dismissedIds = <String>{};
   Set<String> _blockedSources = <String>{};
@@ -36,6 +40,7 @@ class AppState extends ChangeNotifier {
   String? _localError;
   int _revision = 0;
   bool _loaded = false;
+  bool _onboardingCompleted = false;
 
   ReadHubSettings get settings => _settings;
   LocalFeedSnapshot get local => _local;
@@ -46,6 +51,11 @@ class AppState extends ChangeNotifier {
   int get dismissedCount => _dismissedIds.length;
   int get revision => _revision;
   bool get loaded => _loaded;
+  bool get shouldShowOnboarding =>
+      !_onboardingCompleted &&
+      _local.subscriptions.isEmpty &&
+      _local.items.isEmpty &&
+      _local.lastSyncAt == null;
 
   Future<void> load() async {
     try {
@@ -64,8 +74,28 @@ class AppState extends ChangeNotifier {
       _dismissedIds = content.dismissedIds.toSet();
       _blockedSources = content.blockedSources.toSet();
     } catch (_) {}
+    try {
+      _onboardingCompleted = await _onboardingStore.loadCompleted();
+      if (!_onboardingCompleted &&
+          (_local.subscriptions.isNotEmpty ||
+              _local.items.isNotEmpty ||
+              _local.lastSyncAt != null)) {
+        // Existing users upgrading should not see first-run onboarding.
+        _onboardingCompleted = true;
+        await _onboardingStore.saveCompleted();
+      }
+    } catch (_) {}
     _loaded = true;
     notifyListeners();
+  }
+
+  Future<void> completeOnboarding() async {
+    if (_onboardingCompleted) return;
+    _onboardingCompleted = true;
+    notifyListeners();
+    try {
+      await _onboardingStore.saveCompleted();
+    } catch (_) {}
   }
 
   bool isRead(String id) => _readIds.contains(id);
