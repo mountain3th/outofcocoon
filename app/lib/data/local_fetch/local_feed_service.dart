@@ -47,8 +47,11 @@ class LocalFeedService {
     required LocalFeedSnapshot current,
     DateTime? now,
     SubscriptionPlatform? platform,
+    Set<SubscriptionPlatform>? platforms,
   }) async {
     final syncTime = now ?? DateTime.now();
+    final selectedPlatforms =
+        platforms ?? (platform == null ? null : {platform});
     final http = _injectedHttp ?? DirectHttp();
     final ownsHttp = _injectedHttp == null;
     try {
@@ -79,16 +82,24 @@ class LocalFeedService {
       final existingById = {for (final item in current.items) item.id: item};
       final fetched = <ReadHubItem>[];
       final statusMap = <String, LocalFeedStatus>{};
-      if (platform != null) {
-        final prefix = '${platform.value}:';
+      if (selectedPlatforms != null) {
         for (final feed in current.feeds) {
-          if (!feed.key.startsWith(prefix)) statusMap[feed.key] = feed;
+          final keep = selectedPlatforms.every(
+            (p) => !feed.key.startsWith('${p.value}:'),
+          );
+          if (keep) statusMap[feed.key] = feed;
         }
       }
+      final attemptedPlatforms = <SubscriptionPlatform>{};
+      final failedPlatforms = <SubscriptionPlatform>{};
 
       for (final subscription in current.subscriptions) {
         if (!subscription.enabled) continue;
-        if (platform != null && subscription.platform != platform) continue;
+        if (selectedPlatforms != null &&
+            !selectedPlatforms.contains(subscription.platform)) {
+          continue;
+        }
+        attemptedPlatforms.add(subscription.platform);
         for (final source in subscription.sources) {
           final key =
               '${subscription.platform.value}:${subscription.identifier}:$source';
@@ -132,6 +143,7 @@ class LocalFeedService {
               itemCount: mapped.length,
             );
           } catch (error) {
+            failedPlatforms.add(subscription.platform);
             statusMap[key] = LocalFeedStatus(
               key: key,
               name: name,
@@ -161,11 +173,31 @@ class LocalFeedService {
         });
       final capped = items.length > 800 ? items.sublist(0, 800) : items;
 
+      final nextPlatformSyncAt = <SubscriptionPlatform, DateTime>{
+        ...current.platformSyncAt,
+      };
+      for (final attempted in attemptedPlatforms) {
+        if (failedPlatforms.contains(attempted)) {
+          nextPlatformSyncAt.remove(attempted);
+        } else {
+          nextPlatformSyncAt[attempted] = syncTime;
+        }
+      }
+      if (selectedPlatforms == null) {
+        final enabledPlatforms = {
+          for (final subscription in current.subscriptions)
+            if (subscription.enabled) subscription.platform,
+        };
+        nextPlatformSyncAt.removeWhere(
+          (platform, _) => !enabledPlatforms.contains(platform),
+        );
+      }
       return LocalFeedSnapshot(
         subscriptions: current.subscriptions,
         items: capped,
         feeds: statusMap.values.toList(growable: false),
         lastSyncAt: syncTime,
+        platformSyncAt: nextPlatformSyncAt,
       );
     } finally {
       if (ownsHttp) http.close();

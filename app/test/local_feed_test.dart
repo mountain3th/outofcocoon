@@ -526,6 +526,7 @@ class _ControlledLocalFeedService extends LocalFeedService {
     required LocalFeedSnapshot current,
     DateTime? now,
     SubscriptionPlatform? platform,
+    Set<SubscriptionPlatform>? platforms,
   }) {
     calls++;
     return completer.future;

@@ -65,8 +65,9 @@ class _HomePageState extends State<HomePage> {
       return;
     }
     _autoRefreshRequested = true;
-    if (state.refreshedWithin(const Duration(minutes: 5))) return;
-    unawaited(state.refreshLocal());
+    final neededPlatforms = state.platformsNeedingAutoRefresh();
+    if (neededPlatforms.isEmpty) return;
+    unawaited(state.refreshLocal(platforms: neededPlatforms));
   }
 
   Future<void> _showOnboarding() async {

@@ -108,12 +108,29 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  bool refreshedWithin(Duration duration, {DateTime? now}) {
-    final last = _local.lastSyncAt;
+  bool platformRefreshedWithin(
+    SubscriptionPlatform platform,
+    Duration duration, {
+    DateTime? now,
+  }) {
+    final last = _local.platformSyncAt[platform];
     if (last == null) return false;
     final current = now ?? DateTime.now();
-    final diff = current.difference(last);
-    return diff < duration;
+    return current.difference(last) < duration;
+  }
+
+  Set<SubscriptionPlatform> platformsNeedingAutoRefresh({
+    Duration within = const Duration(minutes: 5),
+    DateTime? now,
+  }) {
+    final enabledPlatforms = {
+      for (final subscription in _local.subscriptions)
+        if (subscription.enabled) subscription.platform,
+    };
+    return {
+      for (final platform in enabledPlatforms)
+        if (!platformRefreshedWithin(platform, within, now: now)) platform,
+    };
   }
 
   bool isErrorMuted(String key) => _mutedErrorKeys.contains(key);
@@ -239,20 +256,27 @@ class AppState extends ChangeNotifier {
     return _nameResolver.resolveWeiboUsername(query);
   }
 
-  Future<void> refreshLocal({SubscriptionPlatform? platform}) {
+  Future<void> refreshLocal({
+    SubscriptionPlatform? platform,
+    Set<SubscriptionPlatform>? platforms,
+  }) {
     final ongoing = _localRefreshFuture;
     if (ongoing != null) return ongoing;
     late final Future<void> future;
-    future = _runLocalRefresh(platform: platform).whenComplete(() {
-      if (identical(_localRefreshFuture, future)) {
-        _localRefreshFuture = null;
-      }
-    });
+    future = _runLocalRefresh(platform: platform, platforms: platforms)
+        .whenComplete(() {
+          if (identical(_localRefreshFuture, future)) {
+            _localRefreshFuture = null;
+          }
+        });
     _localRefreshFuture = future;
     return future;
   }
 
-  Future<void> _runLocalRefresh({SubscriptionPlatform? platform}) async {
+  Future<void> _runLocalRefresh({
+    SubscriptionPlatform? platform,
+    Set<SubscriptionPlatform>? platforms,
+  }) async {
     _localRefreshing = true;
     _localError = null;
     notifyListeners();
@@ -260,6 +284,7 @@ class AppState extends ChangeNotifier {
       final next = await _localService.refresh(
         current: _local,
         platform: platform,
+        platforms: platforms,
       );
       _local = next;
       await _localStore.save(next);

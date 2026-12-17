@@ -885,6 +885,69 @@ void main() {
       'www.xiaoyuzhoufm.com/podcast/5e4ee557418a84a0466737b7',
     ]);
     expect(result.subscriptions, hasLength(2));
+    expect(result.platformSyncAt.keys, [SubscriptionPlatform.xiaoyuzhou]);
+  });
+
+  test('full refresh records only successful platforms', () async {
+    final directHttp = DirectHttp(
+      client: MockClient((request) async {
+        if (request.url.host == 'www.xiaoyuzhoufm.com') {
+          return http.Response(
+            '<html><script id="__NEXT_DATA__" type="application/json">${jsonEncode({
+              'props': {
+                'pageProps': {
+                  'podcast': {
+                    'title': '测试播客',
+                    'author': '主播',
+                    'episodes': [
+                      {'eid': 'ep1', 'title': '第一期', 'description': '简介', 'pubDate': '2026-12-15T09:03:44.985Z'},
+                    ],
+                  },
+                },
+              },
+            })}</script></html>',
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+    final service = LocalFeedService(
+      http: directHttp,
+      cookieReader: (_) async => null,
+    );
+    final current = LocalFeedSnapshot(
+      subscriptions: const [
+        Subscription(
+          id: 'xyz',
+          platform: SubscriptionPlatform.xiaoyuzhou,
+          name: '测试播客',
+          identifier: '5e4ee557418a84a0466737b7',
+          sources: ['episodes'],
+          includeTypes: [],
+          enabled: true,
+        ),
+        Subscription(
+          id: 'douban',
+          platform: SubscriptionPlatform.douban,
+          name: '豆友',
+          identifier: 'mumudancing',
+          sources: ['statuses'],
+          includeTypes: [],
+          enabled: true,
+        ),
+      ],
+      platformSyncAt: {SubscriptionPlatform.douban: DateTime.utc(2026, 12, 15)},
+    );
+    final now = DateTime.utc(2026, 12, 16, 12);
+    final result = await service.refresh(current: current, now: now);
+    expect(result.platformSyncAt[SubscriptionPlatform.xiaoyuzhou], now);
+    expect(
+      result.platformSyncAt.containsKey(SubscriptionPlatform.douban),
+      isFalse,
+    );
+    expect(result.errors, isNotEmpty);
   });
 
   test('rejects generic Xiaohongshu search labels as nickname', () {

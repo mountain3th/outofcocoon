@@ -277,7 +277,60 @@ void main() {
     expect(service.refreshCalls, 1);
   });
 
-  testWidgets('opening home skips auto refresh if refreshed within 5 minutes', (
+  testWidgets('opening home refreshes only platforms not refreshed recently', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'readhub.onboarding.completed.v1': true,
+    });
+    await LocalFeedStore().save(
+      LocalFeedSnapshot(
+        subscriptions: const [
+          Subscription(
+            id: 'sub-recent',
+            platform: SubscriptionPlatform.xiaoyuzhou,
+            name: '忽左忽右',
+            identifier: '5e4ee557418a84a0466737b7',
+            sources: ['episodes'],
+            includeTypes: [],
+            enabled: true,
+          ),
+          Subscription(
+            id: 'sub-old',
+            platform: SubscriptionPlatform.douban,
+            name: '豆瓣用户',
+            identifier: 'mumudancing',
+            sources: ['statuses'],
+            includeTypes: [],
+            enabled: true,
+          ),
+        ],
+        platformSyncAt: {
+          SubscriptionPlatform.xiaoyuzhou: DateTime.now().subtract(
+            const Duration(minutes: 2),
+          ),
+        },
+      ),
+    );
+    final service = _TrackingLocalFeedService();
+    final state = AppState(localService: service);
+    await state.load();
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: ReadHubApp(state: state),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(service.refreshCalls, 1);
+    expect(service.lastPlatforms, {SubscriptionPlatform.douban});
+  });
+
+  testWidgets('opening home skips auto refresh when all platforms are recent', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -300,7 +353,11 @@ void main() {
             enabled: true,
           ),
         ],
-        lastSyncAt: DateTime.now().subtract(const Duration(minutes: 2)),
+        platformSyncAt: {
+          SubscriptionPlatform.xiaoyuzhou: DateTime.now().subtract(
+            const Duration(minutes: 2),
+          ),
+        },
       ),
     );
     final service = _TrackingLocalFeedService();
@@ -389,13 +446,17 @@ class _TrackingLocalFeedService extends LocalFeedService {
 
   int refreshCalls = 0;
 
+  Set<SubscriptionPlatform>? lastPlatforms;
+
   @override
   Future<LocalFeedSnapshot> refresh({
     required LocalFeedSnapshot current,
     DateTime? now,
     SubscriptionPlatform? platform,
+    Set<SubscriptionPlatform>? platforms,
   }) async {
     refreshCalls++;
+    lastPlatforms = platforms ?? (platform == null ? null : {platform});
     return current;
   }
 }

@@ -59,12 +59,14 @@ class LocalFeedSnapshot {
     this.items = const [],
     this.feeds = const [],
     this.lastSyncAt,
+    this.platformSyncAt = const {},
   });
 
   final List<Subscription> subscriptions;
   final List<ReadHubItem> items;
   final List<LocalFeedStatus> feeds;
   final DateTime? lastSyncAt;
+  final Map<SubscriptionPlatform, DateTime> platformSyncAt;
 
   List<LocalFeedError> get feedErrors {
     final disabledKeys = <String>{};
@@ -96,12 +98,14 @@ class LocalFeedSnapshot {
     List<ReadHubItem>? items,
     List<LocalFeedStatus>? feeds,
     DateTime? lastSyncAt,
+    Map<SubscriptionPlatform, DateTime>? platformSyncAt,
   }) {
     return LocalFeedSnapshot(
       subscriptions: subscriptions ?? this.subscriptions,
       items: items ?? this.items,
       feeds: feeds ?? this.feeds,
       lastSyncAt: lastSyncAt ?? this.lastSyncAt,
+      platformSyncAt: platformSyncAt ?? this.platformSyncAt,
     );
   }
 }
@@ -160,12 +164,27 @@ class LocalFeedStore {
         .toList(growable: false);
     final lastSyncAt = DateTime.tryParse(meta['lastSyncAt']?.toString() ?? '')
         ?.toLocal();
+    final platformSyncAt = <SubscriptionPlatform, DateTime>{};
+    final rawPlatformSync = meta['platformSyncAt'];
+    if (rawPlatformSync is Map) {
+      for (final entry in rawPlatformSync.entries) {
+        final platform = SubscriptionPlatform.values
+            .where((value) => value.value == entry.key.toString())
+            .firstOrNull;
+        final parsed = DateTime.tryParse(entry.value?.toString() ?? '')
+            ?.toLocal();
+        if (platform != null && parsed != null) {
+          platformSyncAt[platform] = parsed;
+        }
+      }
+    }
 
     return LocalFeedSnapshot(
       subscriptions: subscriptions,
       items: items,
       feeds: feeds,
       lastSyncAt: lastSyncAt,
+      platformSyncAt: platformSyncAt,
     );
   }
 
@@ -183,6 +202,10 @@ class LocalFeedStore {
       _metaKey,
       jsonEncode({
         'lastSyncAt': snapshot.lastSyncAt?.toUtc().toIso8601String(),
+        'platformSyncAt': {
+          for (final entry in snapshot.platformSyncAt.entries)
+            entry.key.value: entry.value.toUtc().toIso8601String(),
+        },
         'feeds': snapshot.feeds.map((e) => e.toJson()).toList(),
       }),
     );
