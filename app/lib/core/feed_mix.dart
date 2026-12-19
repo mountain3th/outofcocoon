@@ -28,6 +28,7 @@ List<ReadHubItem> applyFeedFilters(
   String? channel,
   SubscriptionPlatform? platform,
   ItemType? type,
+  List<String> priorityIds = const [],
 }) {
   final filtered = items.where((item) {
     if (channel != null && item.channel != channel) return false;
@@ -35,8 +36,20 @@ List<ReadHubItem> applyFeedFilters(
     if (type != null && item.type != type) return false;
     return true;
   }).toList();
-  filtered.sort(_byTimeDesc);
-  return filtered;
+  if (priorityIds.isEmpty) {
+    filtered.sort(_byTimeDesc);
+    return filtered;
+  }
+  final rank = <String, int>{
+    for (var index = 0; index < priorityIds.length; index++)
+      priorityIds[index]: index,
+  };
+  final prioritized =
+      filtered.where((item) => rank.containsKey(item.id)).toList()
+        ..sort((a, b) => rank[a.id]!.compareTo(rank[b.id]!));
+  final rest = filtered.where((item) => !rank.containsKey(item.id)).toList()
+    ..sort(_byTimeDesc);
+  return [...prioritized, ...rest];
 }
 
 /// Picks random items for the dedicated "random roam" page. Prefers unread

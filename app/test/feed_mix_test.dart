@@ -161,6 +161,35 @@ void main() {
     expect(pickRoamItems(const [], now: now), isEmpty);
   });
 
+  test('priority ids put later-fetched items ahead of chronology', () {
+    final items = [
+      item(
+        id: 'new',
+        title: '较新条目',
+        url: 'https://example.com/1',
+        source: '源',
+        type: ItemType.article,
+        publishedAt: now,
+      ),
+      item(
+        id: 'old',
+        title: '较旧条目',
+        url: 'https://example.com/2',
+        source: '源',
+        type: ItemType.article,
+        publishedAt: now.subtract(const Duration(hours: 2)),
+      ),
+    ];
+    expect(
+      applyFeedFilters(items, priorityIds: ['old']).map((e) => e.id).toList(),
+      ['old', 'new'],
+    );
+    expect(
+      applyFeedFilters(items, priorityIds: ['old']).map((e) => e.id).toList(),
+      isNot(['new', 'old']),
+    );
+  });
+
   testWidgets('home feed filters through right-aligned filter sheet', (
     tester,
   ) async {

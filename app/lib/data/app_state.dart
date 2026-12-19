@@ -285,6 +285,11 @@ class AppState extends ChangeNotifier {
         current: _local,
         platform: platform,
         platforms: platforms,
+        onProgress: (partial) {
+          if (!_localRefreshing) return;
+          _local = partial;
+          notifyListeners();
+        },
       );
       _local = next;
       await _localStore.save(next);

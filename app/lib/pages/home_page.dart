@@ -586,6 +586,7 @@ class _LocalHomeView extends StatelessWidget {
                                       onPlatformFilterChanged,
                                   filterState: filterState,
                                   scrollController: scrollController,
+                                  priorityIds: local.frontItemIds,
                                   trailing: showHistory
                                       ? Padding(
                                           padding: const EdgeInsets.only(

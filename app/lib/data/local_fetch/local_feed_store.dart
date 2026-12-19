@@ -60,6 +60,7 @@ class LocalFeedSnapshot {
     this.feeds = const [],
     this.lastSyncAt,
     this.platformSyncAt = const {},
+    this.frontItemIds = const [],
   });
 
   final List<Subscription> subscriptions;
@@ -67,6 +68,10 @@ class LocalFeedSnapshot {
   final List<LocalFeedStatus> feeds;
   final DateTime? lastSyncAt;
   final Map<SubscriptionPlatform, DateTime> platformSyncAt;
+
+  /// Transient ids fetched in the current refresh, ordered so items from
+  /// later-completed fetches appear first in the home list.
+  final List<String> frontItemIds;
 
   List<LocalFeedError> get feedErrors {
     final disabledKeys = <String>{};
@@ -99,6 +104,7 @@ class LocalFeedSnapshot {
     List<LocalFeedStatus>? feeds,
     DateTime? lastSyncAt,
     Map<SubscriptionPlatform, DateTime>? platformSyncAt,
+    List<String>? frontItemIds,
   }) {
     return LocalFeedSnapshot(
       subscriptions: subscriptions ?? this.subscriptions,
@@ -106,6 +112,7 @@ class LocalFeedSnapshot {
       feeds: feeds ?? this.feeds,
       lastSyncAt: lastSyncAt ?? this.lastSyncAt,
       platformSyncAt: platformSyncAt ?? this.platformSyncAt,
+      frontItemIds: frontItemIds ?? this.frontItemIds,
     );
   }
 }

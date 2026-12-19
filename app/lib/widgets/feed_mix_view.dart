@@ -283,6 +283,7 @@ class FeedMixView extends StatefulWidget {
     this.standaloneScroll = false,
     this.listPadding = EdgeInsets.zero,
     this.trailing,
+    this.priorityIds = const [],
   });
 
   final List<ReadHubItem> items;
@@ -298,6 +299,7 @@ class FeedMixView extends StatefulWidget {
   final bool standaloneScroll;
   final EdgeInsetsGeometry listPadding;
   final Widget? trailing;
+  final List<String> priorityIds;
 
   @override
   State<FeedMixView> createState() => _FeedMixViewState();
@@ -461,6 +463,7 @@ class _FeedMixViewState extends State<FeedMixView> {
     channel: _filters.channel,
     platform: _filters.platform,
     type: _filters.type,
+    priorityIds: widget.priorityIds,
   );
 
   String _dateHeaderLabel(DateTime time) {

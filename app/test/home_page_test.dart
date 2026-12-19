@@ -454,6 +454,7 @@ class _TrackingLocalFeedService extends LocalFeedService {
     DateTime? now,
     SubscriptionPlatform? platform,
     Set<SubscriptionPlatform>? platforms,
+    void Function(LocalFeedSnapshot snapshot)? onProgress,
   }) async {
     refreshCalls++;
     lastPlatforms = platforms ?? (platform == null ? null : {platform});

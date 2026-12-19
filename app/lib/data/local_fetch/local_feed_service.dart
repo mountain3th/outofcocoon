@@ -48,6 +48,7 @@ class LocalFeedService {
     DateTime? now,
     SubscriptionPlatform? platform,
     Set<SubscriptionPlatform>? platforms,
+    void Function(LocalFeedSnapshot snapshot)? onProgress,
   }) async {
     final syncTime = now ?? DateTime.now();
     final selectedPlatforms =
@@ -80,7 +81,9 @@ class LocalFeedService {
       final douban = DoubanClient(http: http);
 
       final existingById = {for (final item in current.items) item.id: item};
+      final initialIds = existingById.keys.toSet();
       final fetched = <ReadHubItem>[];
+      final frontOrder = <String>[];
       final statusMap = <String, LocalFeedStatus>{};
       if (selectedPlatforms != null) {
         for (final feed in current.feeds) {
@@ -92,6 +95,37 @@ class LocalFeedService {
       }
       final attemptedPlatforms = <SubscriptionPlatform>{};
       final failedPlatforms = <SubscriptionPlatform>{};
+
+      LocalFeedSnapshot buildSnapshot({
+        required Map<SubscriptionPlatform, DateTime> platformSyncAt,
+        required List<String> frontItemIds,
+      }) {
+        final merged = <String, ReadHubItem>{...existingById};
+        for (final item in fetched) {
+          final existing = merged[item.id];
+          merged[item.id] = existing == null
+              ? item
+              : item.copyWith(firstSeenAt: existing.firstSeenAt);
+        }
+        final sorted = merged.values.toList()
+          ..sort((a, b) {
+            final ap = a.publishedAt;
+            final bp = b.publishedAt;
+            if (ap == null && bp == null) return 0;
+            if (ap == null) return 1;
+            if (bp == null) return -1;
+            return bp.compareTo(ap);
+          });
+        final capped = sorted.length > 800 ? sorted.sublist(0, 800) : sorted;
+        return LocalFeedSnapshot(
+          subscriptions: current.subscriptions,
+          items: capped,
+          feeds: statusMap.values.toList(growable: false),
+          lastSyncAt: syncTime,
+          platformSyncAt: Map.unmodifiable(platformSyncAt),
+          frontItemIds: List.unmodifiable(frontItemIds),
+        );
+      }
 
       for (final subscription in current.subscriptions) {
         if (!subscription.enabled) continue;
@@ -105,6 +139,7 @@ class LocalFeedService {
               '${subscription.platform.value}:${subscription.identifier}:$source';
           final name =
               '${subscription.name} · ${subscriptionSourceLabel(source)}';
+          var batchIds = <String>[];
           try {
             final result = await _fetchSource(
               subscription: subscription,
@@ -135,6 +170,10 @@ class LocalFeedService {
               mapped.add(readHubItem);
             }
             fetched.addAll(mapped);
+            batchIds = [
+              for (final item in mapped)
+                if (!initialIds.contains(item.id)) item.id,
+            ];
             statusMap[key] = LocalFeedStatus(
               key: key,
               name: name,
@@ -152,26 +191,22 @@ class LocalFeedService {
               itemCount: 0,
             );
           }
+          if (onProgress != null) {
+            if (batchIds.isNotEmpty) {
+              final batchSet = batchIds.toSet();
+              frontOrder
+                ..removeWhere(batchSet.contains)
+                ..insertAll(0, batchIds);
+            }
+            onProgress(
+              buildSnapshot(
+                platformSyncAt: current.platformSyncAt,
+                frontItemIds: frontOrder,
+              ),
+            );
+          }
         }
       }
-
-      final merged = <String, ReadHubItem>{...existingById};
-      for (final item in fetched) {
-        final existing = merged[item.id];
-        merged[item.id] = existing == null
-            ? item
-            : item.copyWith(firstSeenAt: existing.firstSeenAt);
-      }
-      final items = merged.values.toList()
-        ..sort((a, b) {
-          final ap = a.publishedAt;
-          final bp = b.publishedAt;
-          if (ap == null && bp == null) return 0;
-          if (ap == null) return 1;
-          if (bp == null) return -1;
-          return bp.compareTo(ap);
-        });
-      final capped = items.length > 800 ? items.sublist(0, 800) : items;
 
       final nextPlatformSyncAt = <SubscriptionPlatform, DateTime>{
         ...current.platformSyncAt,
@@ -192,12 +227,9 @@ class LocalFeedService {
           (platform, _) => !enabledPlatforms.contains(platform),
         );
       }
-      return LocalFeedSnapshot(
-        subscriptions: current.subscriptions,
-        items: capped,
-        feeds: statusMap.values.toList(growable: false),
-        lastSyncAt: syncTime,
+      return buildSnapshot(
         platformSyncAt: nextPlatformSyncAt,
+        frontItemIds: frontOrder,
       );
     } finally {
       if (ownsHttp) http.close();

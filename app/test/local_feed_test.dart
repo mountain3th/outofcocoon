@@ -513,6 +513,115 @@ void main() {
     expect(state.localRefreshing, isFalse);
     expect(service.calls, 1);
   });
+
+  test('refresh streams partial snapshots and fronts later batches', () async {
+    SharedPreferences.setMockInitialValues({});
+    String? firstTitle;
+    String? secondTitle;
+    final directHttp = DirectHttp(
+      client: MockClient((request) async {
+        final path = request.url.path;
+        final title = path.contains('aaaaaaaa') ? '第一批内容' : '第二批内容';
+        return http.Response(
+          '<html><script id="__NEXT_DATA__" type="application/json">${jsonEncode({
+            'props': {
+              'pageProps': {
+                'podcast': {
+                  'title': title,
+                  'author': '主播',
+                  'episodes': [
+                    {'eid': path.contains('aaaaaaaa') ? 'epa' : 'epb', 'title': title, 'description': '简介', 'pubDate': '2026-12-15T09:03:44.985Z'},
+                  ],
+                },
+              },
+            },
+          })}</script></html>',
+          200,
+          headers: {'content-type': 'text/html; charset=utf-8'},
+        );
+      }),
+    );
+    final service = LocalFeedService(
+      http: directHttp,
+      cookieReader: (_) async => null,
+    );
+    final current = const LocalFeedSnapshot(
+      subscriptions: [
+        Subscription(
+          id: 'a',
+          platform: SubscriptionPlatform.xiaoyuzhou,
+          name: '播客A',
+          identifier: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+          sources: ['episodes'],
+          includeTypes: [],
+          enabled: true,
+        ),
+        Subscription(
+          id: 'b',
+          platform: SubscriptionPlatform.xiaoyuzhou,
+          name: '播客B',
+          identifier: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+          sources: ['episodes'],
+          includeTypes: [],
+          enabled: true,
+        ),
+      ],
+    );
+    final progress = <LocalFeedSnapshot>[];
+    final result = await service.refresh(
+      current: current,
+      now: DateTime.utc(2026, 12, 16, 12),
+      onProgress: progress.add,
+    );
+    expect(progress, hasLength(2));
+    expect(progress[0].items, hasLength(1));
+    expect(progress[0].items.first.title, '第一批内容');
+    expect(progress[0].frontItemIds, hasLength(1));
+    expect(progress[1].items, hasLength(2));
+    expect(progress[1].frontItemIds, hasLength(2));
+    expect(result.items, hasLength(2));
+    expect(result.frontItemIds, hasLength(2));
+    // Second batch wins the front position over the first batch.
+    final firstId = progress[0].frontItemIds.first;
+    final secondId = result.frontItemIds.first;
+    expect(secondId, isNot(firstId));
+    expect(result.frontItemIds, [secondId, firstId]);
+    firstTitle = result.items.first.title;
+    secondTitle = result.items.last.title;
+    expect({firstTitle, secondTitle}, {'第一批内容', '第二批内容'});
+  });
+
+  test('AppState exposes partial refresh results before completion', () async {
+    SharedPreferences.setMockInitialValues({});
+    final service = _ControlledLocalFeedService();
+    final state = AppState(localService: service);
+    await state.load();
+    final future = state.refreshLocal();
+    await Future<void>.delayed(Duration.zero);
+    final now = DateTime.utc(2026, 12, 16, 12);
+    final partialItem = ReadHubItem(
+      id: 'partial-item',
+      title: '先行显示的内容',
+      url: 'https://example.com/partial',
+      type: ItemType.article,
+      author: '作者',
+      source: '作者',
+      excerpt: '摘要',
+      publishedAt: now,
+      firstSeenAt: now,
+    );
+    final partial = LocalFeedSnapshot(
+      items: [partialItem],
+      frontItemIds: const ['partial-item'],
+    );
+    service.onProgress!(partial);
+    expect(state.local.items.single.title, '先行显示的内容');
+    expect(state.localRefreshing, isTrue);
+    service.completer.complete(partial);
+    await future;
+    expect(state.localRefreshing, isFalse);
+    expect(state.local.frontItemIds, ['partial-item']);
+  });
 }
 
 class _ControlledLocalFeedService extends LocalFeedService {
@@ -520,6 +629,7 @@ class _ControlledLocalFeedService extends LocalFeedService {
 
   final completer = Completer<LocalFeedSnapshot>();
   int calls = 0;
+  void Function(LocalFeedSnapshot snapshot)? onProgress;
 
   @override
   Future<LocalFeedSnapshot> refresh({
@@ -527,8 +637,10 @@ class _ControlledLocalFeedService extends LocalFeedService {
     DateTime? now,
     SubscriptionPlatform? platform,
     Set<SubscriptionPlatform>? platforms,
+    void Function(LocalFeedSnapshot snapshot)? onProgress,
   }) {
     calls++;
+    this.onProgress = onProgress;
     return completer.future;
   }
 }
