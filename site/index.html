@@ -244,29 +244,6 @@
       background: var(--primary);
       transform: translate(-50%, -50%) scale(1.3);
     }
-    .island {
-      position: absolute;
-      top: 12px;
-      left: 50%;
-      z-index: 2;
-      width: 33%;
-      height: 21px;
-      border-radius: 999px;
-      background: #08090b;
-      transform: translateX(-50%);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-    }
-    .island::after {
-      content: "";
-      position: absolute;
-      top: 50%;
-      right: 19%;
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: radial-gradient(circle at 35% 35%, #233354 0%, #0b0f18 55%, #040506 100%);
-      transform: translateY(-50%);
-    }
     .side {
       position: absolute;
       width: 3px;
@@ -366,7 +343,6 @@
       .phone { width: min(220px, 58vw); padding: 8px; border-radius: 42px; }
       .phone-screen { border-radius: 34px; }
       .phone-track img { border-radius: 34px; }
-      .island { top: 11px; height: 18px; }
       .side-action { top: 80px; height: 22px; }
       .side-volup { top: 118px; height: 38px; }
       .side-voldown { top: 166px; height: 38px; }
@@ -456,7 +432,6 @@
                 <img src="screenshots/subscriptions.png" alt="茧外订阅管理界面" decoding="async">
                 <img src="screenshots/settings.png" alt="茧外设置界面" decoding="async">
               </div>
-              <span class="island" aria-hidden="true"></span>
             </div>
           </div>
           <div class="carousel-dots" role="tablist" aria-label="应用截图切换">
