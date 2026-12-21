@@ -82,7 +82,16 @@ flutter build apk --release --split-per-abi
 4. 补齐商店资料、内容分级、数据安全表单、隐私政策。
 5. 每次发版递增 `app/pubspec.yaml` 的 `version`，例如 `0.1.0+1` → `0.1.0+2`。
 
-## 6. CI（可选）
+## 6. GitHub Release 与官网下载页
+
+仓库提供 GitHub Actions 自动发布：
+
+- 推送 `v*` tag（例如 `v0.1.3`）或手动触发 `.github/workflows/android-release.yml`，会运行分析测试并构建签名 APK / AAB。
+- tag 构建成功后自动创建 GitHub Release，上传固定文件名 `OutOfCocoon.apk` / `OutOfCocoon.aab`。
+- 推送到 `master` 时，`.github/workflows/pages.yml` 会把 `site/` 部署到 GitHub Pages，下载页的 APK 按钮指向最新 Release 的 `OutOfCocoon.apk`。
+- 发布新版本时同步修改 `app/pubspec.yaml` 的 `version` 并打新 tag。
+
+## 7. CI（可选）
 
 仓库提供 `.github/workflows/android-release.yml`，在打 `v*` tag 或手动触发时构建 AAB。需要在仓库 Secrets 配置：
 

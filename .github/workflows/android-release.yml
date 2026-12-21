@@ -7,7 +7,7 @@ on:
       - 'v*'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -79,3 +79,23 @@ jobs:
           name: readhub-android-apk
           path: app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+      - name: Prepare GitHub Release assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          cp app/build/app/outputs/flutter-apk/app-release.apk release/OutOfCocoon.apk
+          cp app/build/app/outputs/bundle/release/app-release.aab release/OutOfCocoon.aab
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "${GITHUB_REF_NAME}" \
+            release/OutOfCocoon.apk \
+            release/OutOfCocoon.aab \
+            --title "茧外 OutOfCocoon ${GITHUB_REF_NAME}" \
+            --generate-notes

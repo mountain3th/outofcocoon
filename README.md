@@ -1,9 +1,19 @@
-# ReadHub
+# 茧外 OutOfCocoon
 
-私人信息流工具，包含两部分：
+本地优先的跨平台信息源聚合阅读器，包含两部分：
 
 - **Flutter App（`app/`）**：本地直连抓取并浏览知乎、B站、微博、小红书、小宇宙、豆瓣和 RSS，无需服务器；可手动添加自己的订阅。
 - **旧版后端（`src/`）**：历史 RSSHub 采集 + HTTP API 代码，App 已移除后端连接模式，不再使用。
+
+## 下载
+
+- 官网下载页：<https://mountain3th.github.io/outofcocoon/>
+- GitHub Releases：<https://github.com/mountain3th/outofcocoon/releases>
+- 下载页源码在 `site/`，由 GitHub Pages 自动部署；APK 由标签 `v*` 触发的 Android Release 工作流构建并上传。
+
+## 开源许可
+
+本项目以 [MIT License](LICENSE) 开源。使用前请阅读下载页中的隐私与使用说明；第三方平台内容版权归原作者及平台所有。
 
 ## App 使用
 
@@ -75,4 +85,6 @@ src/     旧版 Node/TypeScript 后端（RSSHub 采集 + HTTP API，App 已不�
 config/  feeds.yaml、rsshub.env.example
 data/    后端 SQLite 数据库（gitignored）
 docs/    说明文档
+site/    官网下载页（GitHub Pages）
+LICENSE  MIT 许可证
 ```
