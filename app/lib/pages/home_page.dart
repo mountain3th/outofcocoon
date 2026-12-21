@@ -438,7 +438,7 @@ class _LocalHomeView extends StatelessWidget {
           Text(
             allItems.isEmpty
                 ? (local.subscriptions.isEmpty
-                      ? '还没有本地订阅。可在「设置 → 订阅」的推荐源里一键添加常用源，或手动添加自己的订阅；需要登录的平台请先在「抓取凭证」登录。'
+                      ? '还没有本地订阅。可在「设置 → 订阅」添加自己的订阅；需要登录的平台请先在「抓取凭证」登录。'
                       : '点击下方按钮开始抓取。知乎/B站需要先在设置里的「抓取凭证」完成登录；想法和 RSS 可以直接抓取。')
                 : visibleItems.isEmpty
                 ? (local.subscriptions.any(
@@ -473,7 +473,7 @@ class _LocalHomeView extends StatelessWidget {
           ] else ...[
             FilledButton(
               onPressed: onOpenSubscriptions,
-              child: const Text('添加推荐源'),
+              child: const Text('添加订阅'),
             ),
             const SizedBox(height: 6),
             TextButton(
@@ -794,9 +794,9 @@ class _OnboardingDialog extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               const _OnboardingStep(
-                icon: Icons.auto_awesome_outlined,
-                title: '先添加常用合集',
-                description: '在「订阅」顶部选一个免登录合集，B站、小宇宙、豆瓣等源一键加入并后台抓取。',
+                icon: Icons.playlist_add_rounded,
+                title: '添加自己的订阅',
+                description: '在「订阅」里粘贴主页链接或 ID，即可添加知乎、B站、微博、小红书、小宇宙、豆瓣或 RSS。',
               ),
               const _OnboardingStep(
                 icon: Icons.lock_open_rounded,
@@ -815,7 +815,7 @@ class _OnboardingDialog extends StatelessWidget {
                   onPressed: () =>
                       Navigator.of(context)
                           .pop(_OnboardingAction.subscriptions),
-                  child: const Text('去添加推荐合集'),
+                  child: const Text('去添加订阅'),
                 ),
               ),
               const SizedBox(height: 8),

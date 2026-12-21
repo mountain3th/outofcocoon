@@ -21,7 +21,6 @@ import 'package:out_of_cocoon/data/local_fetch/local_xiaohongshu.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_xiaoyuzhou.dart';
 import 'package:out_of_cocoon/data/local_fetch/local_zhihu.dart';
 import 'package:out_of_cocoon/data/models.dart';
-import 'package:out_of_cocoon/data/recommended_sources.dart';
 
 void main() {
   test(
@@ -996,21 +995,6 @@ void main() {
       },
     ], '人民日报');
     expect(match?.uid, '2803301701');
-  });
-
-  test('recommended collections are login-free valid subscription bundles', () {
-    expect(kRecommendedCollections.length, greaterThanOrEqualTo(4));
-    expect(kRecommendedCollections.every((c) => c.loginFree), isTrue);
-    expect(kRecommendedCollections.every((c) => c.items.isNotEmpty), isTrue);
-    for (final collection in kRecommendedCollections) {
-      for (final source in collection.items) {
-        expect(
-          resolveLocalIdentifier(source.platform, source.identifier),
-          source.identifier,
-        );
-        expect(source.name.trim(), isNotEmpty);
-      }
-    }
   });
 
   test(

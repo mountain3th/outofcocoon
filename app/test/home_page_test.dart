@@ -122,7 +122,7 @@ void main() {
     expect(find.text('第 0 条'), findsOneWidget);
   });
 
-  testWidgets('empty home links to recommended sources', (tester) async {
+  testWidgets('empty home links to add subscription', (tester) async {
     tester.view.physicalSize = const Size(390, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -139,17 +139,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('添加推荐源'), findsOneWidget);
-    await tester.tap(find.text('添加推荐源'));
+    expect(find.text('添加订阅'), findsOneWidget);
+    await tester.tap(find.text('添加订阅'));
     await tester.pumpAndSettle();
-    expect(find.text('推荐合集'), findsOneWidget);
-    expect(find.text('中文播客精选'), findsOneWidget);
-    expect(find.text('科技与独立写作'), findsOneWidget);
-    expect(find.textContaining('忽左忽右'), findsOneWidget);
-    expect(find.text('添加合集'), findsNWidgets(4));
+    expect(find.text('我的订阅'), findsOneWidget);
+    expect(find.text('还没有订阅，点击右上角「+」添加。'), findsOneWidget);
+    expect(find.text('推荐合集'), findsNothing);
   });
 
-  testWidgets('first run shows onboarding and opens recommended sources', (
+  testWidgets('first run shows onboarding and opens subscriptions', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -167,12 +165,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('欢迎使用茧外'), findsOneWidget);
-    expect(find.text('去添加推荐合集'), findsOneWidget);
+    expect(find.text('去添加订阅'), findsOneWidget);
     expect(find.text('去登录抓取凭证'), findsOneWidget);
 
-    await tester.tap(find.text('去添加推荐合集'));
+    await tester.tap(find.text('去添加订阅'));
     await tester.pumpAndSettle();
-    expect(find.text('推荐合集'), findsOneWidget);
+    expect(find.text('我的订阅'), findsOneWidget);
+    expect(find.text('推荐合集'), findsNothing);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('readhub.onboarding.completed.v1'), isTrue);
   });
