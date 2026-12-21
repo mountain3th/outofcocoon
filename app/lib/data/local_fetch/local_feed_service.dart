@@ -20,12 +20,16 @@ class LocalFeedService {
     LocalCredentialStore? credentials,
     DirectHttp? http,
     this.cookieReader,
+    this.preferWebView = true,
   }) : _credentials = credentials ?? LocalCredentialStore(),
        _injectedHttp = http;
 
   final LocalCredentialStore _credentials;
   final DirectHttp? _injectedHttp;
   final LocalCookieReader? cookieReader;
+
+  /// WebView fallbacks need a UI isolate; background tasks disable them.
+  final bool preferWebView;
 
   Future<String?> _readCookie(CookiePlatform platform) async {
     final reader = cookieReader;
@@ -71,11 +75,12 @@ class LocalFeedService {
       final weibo = WeiboClient(
         http: http,
         cookie: weiboCookie,
-        preferWebView: true,
+        preferWebView: preferWebView,
       );
       final xiaohongshu = XiaohongshuClient(
         http: http,
         cookie: xiaohongshuCookie,
+        allowWebViewFallback: preferWebView,
       );
       final xiaoyuzhou = XiaoyuzhouClient(http: http);
       final douban = DoubanClient(http: http);

@@ -17,6 +17,7 @@ dependencies:
   material_ui: ^1.13.0
   shared_preferences: ^2.5.3
   url_launcher: ^6.3.2
+  workmanager: ^0.10.10
 
 dev_dependencies:
   flutter_test:

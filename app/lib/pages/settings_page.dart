@@ -367,6 +367,31 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ],
                 const SizedBox(height: 34),
+                const _Label('自动更新'),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<AutoRefreshInterval>(
+                  key: const ValueKey('auto-refresh-interval-dropdown'),
+                  initialValue: state.settings.autoRefreshInterval,
+                  decoration: const InputDecoration(labelText: '后台自动更新'),
+                  items: [
+                    for (final interval in AutoRefreshInterval.values)
+                      DropdownMenuItem(
+                        value: interval,
+                        child: Text(interval.label),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) state.setAutoRefreshInterval(value);
+                  },
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  state.settings.autoRefreshInterval.duration == null
+                      ? '已关闭自动更新，仍可在首页手动刷新。'
+                      : '应用运行时按所选间隔在后台抓取已启用订阅；Android / iOS 会注册系统后台任务，应用关闭后由系统按间隔（可能被延后）唤醒；回到应用时会检查是否已到更新时间。',
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
+                const SizedBox(height: 34),
                 const _Label('外观'),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<AppThemeMode>(

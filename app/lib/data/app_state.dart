@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/profile_url.dart';
@@ -20,13 +22,19 @@ class AppState extends ChangeNotifier {
     ContentStateStore? contentStore,
     OnboardingStore? onboardingStore,
     ErrorMuteStore? errorMuteStore,
+    DateTime Function()? clock,
+    Timer Function(Duration duration, void Function() callback)? timerFactory,
+    this.onAutoRefreshIntervalChanged,
   }) : _store = store ?? SettingsStore(),
        _localStore = localStore ?? LocalFeedStore(),
        _localService = localService ?? LocalFeedService(),
        _nameResolver = nameResolver ?? LocalSubscriptionNameResolver(),
        _contentStore = contentStore ?? ContentStateStore(),
        _onboardingStore = onboardingStore ?? OnboardingStore(),
-       _errorMuteStore = errorMuteStore ?? ErrorMuteStore();
+       _errorMuteStore = errorMuteStore ?? ErrorMuteStore(),
+       _clock = clock ?? DateTime.now,
+       _timerFactory =
+           timerFactory ?? ((duration, callback) => Timer(duration, callback));
 
   final SettingsStore _store;
   final LocalFeedStore _localStore;
@@ -35,6 +43,11 @@ class AppState extends ChangeNotifier {
   final ContentStateStore _contentStore;
   final OnboardingStore _onboardingStore;
   final ErrorMuteStore _errorMuteStore;
+  final DateTime Function() _clock;
+  final Timer Function(Duration duration, void Function() callback)
+  _timerFactory;
+  final Future<void> Function(AutoRefreshInterval interval)?
+  onAutoRefreshIntervalChanged;
   Set<String> _readIds = <String>{};
   Set<String> _mutedErrorKeys = <String>{};
   Set<String> _dismissedIds = <String>{};
@@ -43,6 +56,9 @@ class AppState extends ChangeNotifier {
   LocalFeedSnapshot _local = const LocalFeedSnapshot();
   bool _localRefreshing = false;
   Future<void>? _localRefreshFuture;
+  final Map<SubscriptionPlatform, DateTime> _lastRefreshAttemptAt = {};
+  Timer? _autoRefreshTimer;
+  bool _autoRefreshRunning = false;
   String? _localError;
   int _revision = 0;
   bool _loaded = false;
@@ -115,22 +131,112 @@ class AppState extends ChangeNotifier {
   }) {
     final last = _local.platformSyncAt[platform];
     if (last == null) return false;
-    final current = now ?? DateTime.now();
+    final current = now ?? _clock();
     return current.difference(last) < duration;
   }
 
   Set<SubscriptionPlatform> platformsNeedingAutoRefresh({
-    Duration within = const Duration(minutes: 5),
+    Duration? within,
     DateTime? now,
   }) {
+    final configured = _settings.autoRefreshInterval.duration;
+    if (configured == null) return <SubscriptionPlatform>{};
+    final interval = within ?? configured;
     final enabledPlatforms = {
       for (final subscription in _local.subscriptions)
         if (subscription.enabled) subscription.platform,
     };
     return {
       for (final platform in enabledPlatforms)
-        if (!platformRefreshedWithin(platform, within, now: now)) platform,
+        if (!platformRefreshedWithin(platform, interval, now: now)) platform,
     };
+  }
+
+  /// Time until the next automatic refresh should run, or null when auto
+  /// refresh is disabled or there are no enabled subscriptions.
+  Duration? nextAutoRefreshDelay({DateTime? now}) {
+    final interval = _settings.autoRefreshInterval.duration;
+    if (interval == null) return null;
+    final current = now ?? _clock();
+    final enabledPlatforms = {
+      for (final subscription in _local.subscriptions)
+        if (subscription.enabled) subscription.platform,
+    };
+    if (enabledPlatforms.isEmpty) return null;
+    DateTime? earliest;
+    for (final platform in enabledPlatforms) {
+      final lastSync = _local.platformSyncAt[platform];
+      final lastAttempt = _lastRefreshAttemptAt[platform];
+      DateTime due;
+      if (lastSync == null && lastAttempt == null) {
+        due = current;
+      } else {
+        var base = lastSync;
+        if (lastAttempt != null &&
+            (base == null || lastAttempt.isAfter(base))) {
+          base = lastAttempt;
+        }
+        due = base!.add(interval);
+      }
+      if (earliest == null || due.isBefore(earliest)) {
+        earliest = due;
+      }
+    }
+    if (earliest == null || !earliest.isAfter(current)) {
+      return Duration.zero;
+    }
+    return earliest.difference(current);
+  }
+
+  /// Starts the in-app automatic refresh loop. Called once after startup.
+  void startAutoRefresh() {
+    _autoRefreshRunning = true;
+    _scheduleAutoRefresh();
+  }
+
+  void stopAutoRefresh() {
+    _autoRefreshRunning = false;
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = null;
+  }
+
+  /// Reloads data written by background tasks and re-checks the schedule when
+  /// the app returns to the foreground.
+  Future<void> onAppResumed() async {
+    if (!_autoRefreshRunning) return;
+    if (!_localRefreshing) {
+      try {
+        final stored = await _localStore.load();
+        if (!_localRefreshing) {
+          _local = stored;
+          _revision += 1;
+          notifyListeners();
+        }
+      } catch (_) {}
+    }
+    _scheduleAutoRefresh();
+  }
+
+  void _scheduleAutoRefresh() {
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = null;
+    if (!_autoRefreshRunning) return;
+    final delay = nextAutoRefreshDelay();
+    if (delay == null) return;
+    _autoRefreshTimer = _timerFactory(delay, () {
+      _autoRefreshTimer = null;
+      unawaited(_runAutoRefresh());
+    });
+  }
+
+  Future<void> _runAutoRefresh() async {
+    if (!_autoRefreshRunning) return;
+    final neededPlatforms = platformsNeedingAutoRefresh();
+    if (neededPlatforms.isEmpty) {
+      _scheduleAutoRefresh();
+      return;
+    }
+    await refreshLocal(platforms: neededPlatforms);
   }
 
   bool isErrorMuted(String key) => _mutedErrorKeys.contains(key);
@@ -230,9 +336,16 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> saveSettings(ReadHubSettings next) async {
+    final intervalChanged =
+        next.autoRefreshInterval != _settings.autoRefreshInterval;
     _settings = next;
     _revision += 1;
     notifyListeners();
+    _scheduleAutoRefresh();
+    if (intervalChanged) {
+      final callback = onAutoRefreshIntervalChanged;
+      if (callback != null) unawaited(callback(next.autoRefreshInterval));
+    }
     await _store.save(_settings);
   }
 
@@ -240,9 +353,14 @@ class AppState extends ChangeNotifier {
     return saveSettings(_settings.copyWith(themeMode: mode));
   }
 
+  Future<void> setAutoRefreshInterval(AutoRefreshInterval interval) {
+    return saveSettings(_settings.copyWith(autoRefreshInterval: interval));
+  }
+
   void subscriptionsChanged() {
     _revision += 1;
     notifyListeners();
+    _scheduleAutoRefresh();
   }
 
   Future<String?> resolveSubscriptionName(
@@ -277,6 +395,18 @@ class AppState extends ChangeNotifier {
     SubscriptionPlatform? platform,
     Set<SubscriptionPlatform>? platforms,
   }) async {
+    final targetPlatforms =
+        platforms ??
+        (platform != null
+            ? {platform}
+            : {
+                for (final subscription in _local.subscriptions)
+                  if (subscription.enabled) subscription.platform,
+              });
+    final attemptAt = _clock();
+    for (final target in targetPlatforms) {
+      _lastRefreshAttemptAt[target] = attemptAt;
+    }
     _localRefreshing = true;
     _localError = null;
     notifyListeners();
@@ -310,6 +440,7 @@ class AppState extends ChangeNotifier {
     } finally {
       _localRefreshing = false;
       notifyListeners();
+      _scheduleAutoRefresh();
     }
   }
 
@@ -356,6 +487,7 @@ class AppState extends ChangeNotifier {
     await _localStore.save(_local);
     _revision += 1;
     notifyListeners();
+    _scheduleAutoRefresh();
     return subscription;
   }
 
@@ -372,6 +504,7 @@ class AppState extends ChangeNotifier {
     await _localStore.save(_local);
     _revision += 1;
     notifyListeners();
+    _scheduleAutoRefresh();
   }
 
   Future<void> deleteLocalSubscription(String id) async {
@@ -402,6 +535,13 @@ class AppState extends ChangeNotifier {
     await _localStore.save(_local);
     _revision += 1;
     notifyListeners();
+    _scheduleAutoRefresh();
+  }
+
+  @override
+  void dispose() {
+    stopAutoRefresh();
+    super.dispose();
   }
 }
 
