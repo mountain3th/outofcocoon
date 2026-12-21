@@ -28,6 +28,7 @@
       --notice-border: #E7C3B4;
       --notice-text: #5A3020;
       --shadow: 0 18px 50px rgba(46, 108, 99, 0.14);
+      --frame: linear-gradient(135deg, #d9d9dc 0%, #8b8c90 14%, #f2f2f4 28%, #6d6e72 52%, #abacb0 72%, #4f5054 100%);
     }
     @media (prefers-color-scheme: dark) {
       :root {
@@ -154,19 +155,63 @@
       align-items: center;
     }
     .phone {
-      width: min(250px, 68vw);
-      padding: 8px;
-      border-radius: 34px;
-      background: #1E2321;
-      border: 1px solid #35413E;
-      box-shadow: var(--shadow);
+      position: relative;
+      width: min(256px, 68vw);
+      padding: 9px;
+      border-radius: 46px;
+      background: var(--frame);
+      box-shadow:
+        0 26px 60px rgba(23, 49, 44, 0.28),
+        0 2px 5px rgba(0, 0, 0, 0.35),
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.55),
+        inset 0 0 0 4px #111214;
     }
-    .phone img {
+    .phone-screen {
+      position: relative;
+      overflow: hidden;
+      border-radius: 37px;
+      background: #000;
+      box-shadow: inset 0 0 0 2px #050607;
+    }
+    .phone-screen img {
       display: block;
       width: 100%;
       height: auto;
-      border-radius: 26px;
+      border-radius: 37px;
     }
+    .island {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      z-index: 2;
+      width: 33%;
+      height: 21px;
+      border-radius: 999px;
+      background: #08090b;
+      transform: translateX(-50%);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    }
+    .island::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      right: 19%;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #233354 0%, #0b0f18 55%, #040506 100%);
+      transform: translateY(-50%);
+    }
+    .side {
+      position: absolute;
+      width: 3px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, #d5d5d8, #707176 55%, #3f4044);
+    }
+    .side-action { left: -3px; top: 92px; height: 24px; }
+    .side-volup { left: -3px; top: 134px; height: 44px; }
+    .side-voldown { left: -3px; top: 188px; height: 44px; }
+    .side-power { right: -3px; top: 160px; height: 66px; }
     .notice {
       margin: 0 0 40px;
       padding: 14px 18px;
@@ -235,21 +280,41 @@
       gap: 16px;
     }
     .shot {
+      position: relative;
       margin: 0;
-      padding: 7px;
-      border-radius: 26px;
-      background: #1E2321;
-      border: 1px solid #35413E;
-      box-shadow: 0 12px 30px rgba(46, 108, 99, 0.12);
+      padding: 5px;
+      border-radius: 30px;
+      background: var(--frame);
+      box-shadow:
+        0 14px 34px rgba(23, 49, 44, 0.18),
+        0 1px 3px rgba(0, 0, 0, 0.25),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.5),
+        inset 0 0 0 2.5px #111214;
+    }
+    .shot-screen {
+      position: relative;
+      overflow: hidden;
+      border-radius: 25px;
+      background: #000;
+      box-shadow: inset 0 0 0 1.5px #050607;
     }
     .shot img {
       display: block;
       width: 100%;
       height: auto;
-      border-radius: 20px;
+      border-radius: 25px;
+    }
+    .shot .island {
+      top: 7px;
+      height: 11px;
+      width: 31%;
+    }
+    .shot .island::after {
+      width: 4px;
+      height: 4px;
     }
     .shot figcaption {
-      padding: 9px 4px 4px;
+      padding: 8px 4px 3px;
       color: var(--muted);
       font-size: 13px;
       text-align: center;
@@ -325,7 +390,14 @@
         </div>
         <div class="hero-art">
           <div class="phone">
-            <img src="screenshots/home.png" alt="茧外首页信息流界面">
+            <span class="side side-action" aria-hidden="true"></span>
+            <span class="side side-volup" aria-hidden="true"></span>
+            <span class="side side-voldown" aria-hidden="true"></span>
+            <span class="side side-power" aria-hidden="true"></span>
+            <div class="phone-screen">
+              <img src="screenshots/home.png" alt="茧外首页信息流界面">
+              <span class="island" aria-hidden="true"></span>
+            </div>
           </div>
         </div>
       </section>
@@ -366,19 +438,31 @@
         <p class="section-sub">干净、克制，把注意力留给内容本身。</p>
         <div class="shots">
           <figure class="shot">
-            <img src="screenshots/home.png" alt="首页信息流截图" loading="lazy">
+            <div class="shot-screen">
+              <img src="screenshots/home.png" alt="首页信息流截图" loading="lazy">
+              <span class="island" aria-hidden="true"></span>
+            </div>
             <figcaption>首页信息流</figcaption>
           </figure>
           <figure class="shot">
-            <img src="screenshots/reader.png" alt="阅读详情页截图" loading="lazy">
+            <div class="shot-screen">
+              <img src="screenshots/reader.png" alt="阅读详情页截图" loading="lazy">
+              <span class="island" aria-hidden="true"></span>
+            </div>
             <figcaption>沉浸阅读</figcaption>
           </figure>
           <figure class="shot">
-            <img src="screenshots/subscriptions.png" alt="订阅管理页截图" loading="lazy">
+            <div class="shot-screen">
+              <img src="screenshots/subscriptions.png" alt="订阅管理页截图" loading="lazy">
+              <span class="island" aria-hidden="true"></span>
+            </div>
             <figcaption>订阅管理</figcaption>
           </figure>
           <figure class="shot">
-            <img src="screenshots/settings.png" alt="设置页截图" loading="lazy">
+            <div class="shot-screen">
+              <img src="screenshots/settings.png" alt="设置页截图" loading="lazy">
+              <span class="island" aria-hidden="true"></span>
+            </div>
             <figcaption>个性化设置</figcaption>
           </figure>
         </div>
