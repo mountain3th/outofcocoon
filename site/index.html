@@ -151,8 +151,10 @@
     .dot::before { content: "·"; margin-right: 8px; color: var(--muted); }
     .hero-art {
       display: flex;
+      flex-direction: column;
       justify-content: center;
       align-items: center;
+      gap: 14px;
     }
     .phone {
       position: relative;
@@ -169,15 +171,41 @@
     .phone-screen {
       position: relative;
       overflow: hidden;
+      aspect-ratio: 390 / 844;
       border-radius: 37px;
       background: #000;
       box-shadow: inset 0 0 0 2px #050607;
     }
     .phone-screen img {
-      display: block;
+      position: absolute;
+      inset: 0;
       width: 100%;
-      height: auto;
+      height: 100%;
+      object-fit: cover;
       border-radius: 37px;
+      opacity: 0;
+      transition: opacity 0.7s ease;
+    }
+    .phone-screen img.active { opacity: 1; }
+    .carousel-dots {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .carousel-dots button {
+      width: 7px;
+      height: 7px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: var(--card-border);
+      cursor: pointer;
+      transition: background 0.2s ease, transform 0.2s ease;
+    }
+    .carousel-dots button.active {
+      background: var(--primary);
+      transform: scale(1.3);
     }
     .island {
       position: absolute;
@@ -274,51 +302,6 @@
     }
     .step h3 { margin: 0 0 4px; font-size: 16px; }
     .step p { margin: 0; color: var(--muted); font-size: 14px; }
-    .shots {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 16px;
-    }
-    .shot {
-      position: relative;
-      margin: 0;
-      padding: 5px;
-      border-radius: 30px;
-      background: var(--frame);
-      box-shadow:
-        0 14px 34px rgba(23, 49, 44, 0.18),
-        0 1px 3px rgba(0, 0, 0, 0.25),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.5),
-        inset 0 0 0 2.5px #111214;
-    }
-    .shot-screen {
-      position: relative;
-      overflow: hidden;
-      border-radius: 25px;
-      background: #000;
-      box-shadow: inset 0 0 0 1.5px #050607;
-    }
-    .shot img {
-      display: block;
-      width: 100%;
-      height: auto;
-      border-radius: 25px;
-    }
-    .shot .island {
-      top: 7px;
-      height: 11px;
-      width: 31%;
-    }
-    .shot .island::after {
-      width: 4px;
-      height: 4px;
-    }
-    .shot figcaption {
-      padding: 8px 4px 3px;
-      color: var(--muted);
-      font-size: 13px;
-      text-align: center;
-    }
     .list { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
     .list li { margin: 7px 0; }
     footer {
@@ -337,17 +320,6 @@
       .hero-art { order: -1; }
       .phone { width: min(210px, 60vw); }
       .grid, .steps { grid-template-columns: 1fr; }
-      .shots {
-        display: flex;
-        overflow-x: auto;
-        padding: 4px 2px 14px;
-        scroll-snap-type: x mandatory;
-        -webkit-overflow-scrolling: touch;
-      }
-      .shot {
-        flex: 0 0 64%;
-        scroll-snap-align: center;
-      }
       .nav { display: none; }
     }
   </style>
@@ -361,7 +333,6 @@
       </a>
       <nav class="nav" aria-label="页面导航">
         <a href="#features">功能</a>
-        <a href="#screenshots">界面</a>
         <a href="#install">安装</a>
         <a href="#privacy">隐私</a>
         <a href="https://github.com/mountain3th/outofcocoon" rel="noopener">GitHub</a>
@@ -394,10 +365,19 @@
             <span class="side side-volup" aria-hidden="true"></span>
             <span class="side side-voldown" aria-hidden="true"></span>
             <span class="side side-power" aria-hidden="true"></span>
-            <div class="phone-screen">
-              <img src="screenshots/home.png" alt="茧外首页信息流界面">
+            <div class="phone-screen" aria-live="polite">
+              <img class="slide active" src="screenshots/home.png" alt="茧外首页信息流界面" decoding="async">
+              <img class="slide" src="screenshots/reader.png" alt="茧外阅读详情界面" decoding="async">
+              <img class="slide" src="screenshots/subscriptions.png" alt="茧外订阅管理界面" decoding="async">
+              <img class="slide" src="screenshots/settings.png" alt="茧外设置界面" decoding="async">
               <span class="island" aria-hidden="true"></span>
             </div>
+          </div>
+          <div class="carousel-dots" role="tablist" aria-label="应用截图切换">
+            <button type="button" class="active" aria-label="首页信息流" aria-pressed="true"></button>
+            <button type="button" aria-label="沉浸阅读" aria-pressed="false"></button>
+            <button type="button" aria-label="订阅管理" aria-pressed="false"></button>
+            <button type="button" aria-label="个性化设置" aria-pressed="false"></button>
           </div>
         </div>
       </section>
@@ -430,41 +410,6 @@
             <h3>免费开源，长期陪你</h3>
             <p>没有广告，不推销会员。完整源码公开，你可以放心审查，也可以自己动手改进。</p>
           </article>
-        </div>
-      </section>
-
-      <section id="screenshots" aria-labelledby="screenshots-title">
-        <h2 id="screenshots-title">看一眼界面</h2>
-        <p class="section-sub">干净、克制，把注意力留给内容本身。</p>
-        <div class="shots">
-          <figure class="shot">
-            <div class="shot-screen">
-              <img src="screenshots/home.png" alt="首页信息流截图" loading="lazy">
-              <span class="island" aria-hidden="true"></span>
-            </div>
-            <figcaption>首页信息流</figcaption>
-          </figure>
-          <figure class="shot">
-            <div class="shot-screen">
-              <img src="screenshots/reader.png" alt="阅读详情页截图" loading="lazy">
-              <span class="island" aria-hidden="true"></span>
-            </div>
-            <figcaption>沉浸阅读</figcaption>
-          </figure>
-          <figure class="shot">
-            <div class="shot-screen">
-              <img src="screenshots/subscriptions.png" alt="订阅管理页截图" loading="lazy">
-              <span class="island" aria-hidden="true"></span>
-            </div>
-            <figcaption>订阅管理</figcaption>
-          </figure>
-          <figure class="shot">
-            <div class="shot-screen">
-              <img src="screenshots/settings.png" alt="设置页截图" loading="lazy">
-              <span class="island" aria-hidden="true"></span>
-            </div>
-            <figcaption>个性化设置</figcaption>
-          </figure>
         </div>
       </section>
 
@@ -517,6 +462,50 @@
   </div>
 
   <script>
+    (function () {
+      var slides = Array.prototype.slice.call(document.querySelectorAll('.phone-screen .slide'));
+      var dots = Array.prototype.slice.call(document.querySelectorAll('.carousel-dots button'));
+      if (slides.length < 2) return;
+      var current = 0;
+      var timer = null;
+      function show(next) {
+        slides[current].classList.remove('active');
+        if (dots[current]) {
+          dots[current].classList.remove('active');
+          dots[current].setAttribute('aria-pressed', 'false');
+        }
+        current = (next + slides.length) % slides.length;
+        slides[current].classList.add('active');
+        if (dots[current]) {
+          dots[current].classList.add('active');
+          dots[current].setAttribute('aria-pressed', 'true');
+        }
+      }
+      function stop() {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+      }
+      function start() {
+        stop();
+        timer = setInterval(function () { show(current + 1); }, 3800);
+      }
+      dots.forEach(function (dot, index) {
+        dot.addEventListener('click', function () {
+          show(index);
+          start();
+        });
+      });
+      var phone = document.querySelector('.phone');
+      if (phone) {
+        phone.addEventListener('mouseenter', stop);
+        phone.addEventListener('mouseleave', start);
+      }
+      var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!reduceMotion) start();
+    })();
+
     (function () {
       var api = 'https://api.github.com/repos/mountain3th/outofcocoon/releases/latest';
       fetch(api, { headers: { Accept: 'application/vnd.github+json' } })
