@@ -608,13 +608,14 @@
     })();
   </script>
 
-  <!-- GoatCounter: 无 Cookie 访问统计；仅正式域名启用，本地预览不发送数据 -->
+  <!-- GoatCounter: 无 Cookie 访问统计；正式域名启用，本地预览不发送数据；count.js 自托管 -->
   <script>
     (function () {
-      if (location.hostname !== 'mountain3th.github.io') return;
+      var hosts = ['mountainking.lol', 'www.mountainking.lol', 'mountain3th.github.io'];
+      if (hosts.indexOf(location.hostname) === -1) return;
       var s = document.createElement('script');
       s.async = true;
-      s.src = 'https://gc.zgo.at/count.js';
+      s.src = 'count.js';
       s.setAttribute('data-goatcounter', 'https://mountain3th.goatcounter.com/count');
       document.head.appendChild(s);
     })();
